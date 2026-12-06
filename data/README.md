@@ -1,22 +1,32 @@
-# Dataset
+# Dataset: restore the recorded inputs
 
-The full synthetic dataset is not tracked in Git. It contains more than ten thousand generated files and should be reproduced locally with:
+The exact dataset is bundled as `archives/dag_runtime_dataset_25k.tar.gz` (approximately 29.8 MB compressed, 148.6 MB uncompressed). It contains 2,412 files: 600 DAGs, node/edge features, simulator parameters, metadata, hardware settings and 25,200 runtime records. `all_records.csv` repeats the records held in the individual split files; it is not additional data.
+
+From the repository root:
 
 ```bash
-jupyter lab notebooks/01_generate_execution_time_dataset_25k.ipynb
+python3 scripts/prepare_data.py
 ```
 
-The notebook creates `data/dag_runtime_dataset_25k/`, including split records, graph descriptions, node and edge features, simulator parameters, and metadata used by the training and evaluation pipeline.
+This extracts to `data/dag_runtime_dataset_25k/`, the location expected by training and Phase 2 code. It verifies the archive and every extracted file against SHA-256 checksums. Existing files are verified and never overwritten. No model or simulator is run. For a different inspection location:
 
-Expected high-level layout:
-
-```text
-data/dag_runtime_dataset_25k/
-├── features/
-├── graphs/
-├── metadata/
-├── records/
-└── simulator/
+```bash
+python3 scripts/prepare_data.py --destination /your/path/dag_runtime_dataset_25k
 ```
 
-Keep the generated files local. They are ignored by `.gitignore`.
+## Optional runtime-data regeneration
+
+The original notebook `01_generate_execution_time_dataset_25k.ipynb` starts from existing source DAGs and a manifest. Its original `~/dag_dataset/` path is not a self-contained download/generation step. Restore the archive first; its `graphs/` directory contains the exact required source graphs, and `metadata/source_all_graphs_manifest.csv` lists them.
+
+If choosing to rerun that notebook later, set its initial paths to:
+
+```python
+PROJECT_ROOT = Path('/absolute/path/to/this/repository')
+SOURCE_ROOT = PROJECT_ROOT / 'data/dag_runtime_dataset_25k'
+SOURCE_MANIFEST = SOURCE_ROOT / 'metadata/source_all_graphs_manifest.csv'
+DEST_ROOT = PROJECT_ROOT / 'data/dag_runtime_dataset_25k_regenerated'
+```
+
+The distinct destination protects the recorded dataset. The manifest's `file_path` entries resolve under `SOURCE_ROOT`. Its historical `source_pool_path` values are provenance metadata, not additional inputs consumed by this notebook. Runtime regeneration has not been rerun in this revision; restoring the archived dataset is the verified path for accessing the original data.
+
+The original DAG-generation program is not included. The source graphs, their generation metadata and recorded hashes are included; all 600 graph hashes matched the manifest during inspection.

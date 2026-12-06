@@ -16,9 +16,12 @@ build/
 dist/
 *.log
 
-# Generated dataset: retain only its documentation.
+# Ignore extracted/generated data; retain the exact dataset archive and manifest.
 data/**
 !data/README.md
+!data/archives/
+!data/archives/dag_runtime_dataset_25k.tar.gz
+!data/archives/dataset_manifest.json
 
 # Keep the selected best checkpoint; ignore the redundant final-epoch copy.
 models/**/last_model.pt

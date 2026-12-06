@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "checks": [
+    "ID and OOD row counts, graph counts and unique sample identifiers",
+    "MAE, RMSE, bias, MAPE and pinball losses recalculated from saved predictions",
+    "Raw quantile coverage, group calibrated coverage and zero crossings",
+    "Baseline metrics agree with their saved point predictions",
+    "Predicted scheduling summaries agree with saved per-DAG planning results",
+    "Adaptive coverage and budgets agree with saved sequential predictions",
+    "Best epoch obtained from the saved training history"
+  ],
+  "not_verified": [
+    "No model or simulator was executed",
+    "No independent hardware validation",
+    "No statistical significance or finite-sample guarantee established"
+  ]
+}

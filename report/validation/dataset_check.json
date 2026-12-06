@@ -1,0 +1,17 @@
+{
+  "archive_restoration": "PASS",
+  "per_file_sha256": "PASS",
+  "dataset_files": 2412,
+  "graph_files": 600,
+  "graph_hashes_match_original_manifest": 600,
+  "record_counts": {
+    "train": 16800,
+    "validation": 2100,
+    "calibration": 2100,
+    "test_id": 2100,
+    "test_ood": 2100
+  },
+  "disjoint_graph_id_splits": true,
+  "existing_destination_verification": "PASS",
+  "dataset_regenerated": false
+}

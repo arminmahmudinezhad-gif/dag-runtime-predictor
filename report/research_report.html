@@ -1,0 +1,618 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>DAG runtime prediction - Armin Mahmudi Nezhad</title><style>body{margin:0;background:#e9eef2;color:#16324f;font-family:Arial,sans-serif;font-size:15px;line-height:1.55}.page{box-sizing:border-box;max-width:900px;margin:26px auto;background:white;padding:55px 64px;box-shadow:0 3px 20px #16324f12}.eyebrow{font-weight:bold;font-size:12px;letter-spacing:1.5px;color:#178577}h1{font-size:30px;line-height:1.18;margin:10px 0}.subtitle{color:#59697a;border-bottom:1px solid #dce5ed;padding-bottom:20px}table{border-collapse:collapse;width:100%;font-size:13px;margin:20px 0}th,td{text-align:left;padding:10px;vertical-align:top}th{background:#16324f;color:white}tr:nth-child(even){background:#f2f5f8}figure{margin:22px 0}img{width:100%;height:auto}figcaption,.source{font-size:12px;color:#59697a}.source{overflow-wrap:anywhere}aside{background:#eef5f6;padding:12px 18px;border-left:3px solid #178577;margin:15px 0}aside p{margin:0}a{color:#235789}code{font-size:12px;overflow-wrap:anywhere}@media print{body{background:white}.page{margin:0;padding:0;box-shadow:none;page-break-after:always}figure,table,aside{break-inside:avoid}@page{size:A4;margin:18mm}}</style><body><section class="page"><div class="eyebrow">RESEARCH PROJECT REPORT</div><h1>Probabilistic runtime prediction for DAGs</h1><p class="subtitle">Graph neural networks, empirical calibration and scheduling-cost analysis</p>
+<p><strong>Armin Mahmudi Nezhad</strong><br />
+Final-year B.Sc. student in Computer Engineering, Sharif University of Technology<br />
+Real-Time Systems course project | Revised presentation: 6 December 2026</p>
+<p><strong>Research question.</strong> Can a graph neural network predict several quantiles of a task node's execution time from its DAG structure and hardware context, and how do those predictions behave when graph size or operating conditions change?</p>
+<p>The study uses a synthetic execution-time simulator, graph-disjoint data splits and a bidirectional, edge-aware GNN. It evaluates point accuracy, quantile coverage, criticality-specific calibration, larger-graph generalization and the effect of assumed runtime costs on schedule feasibility calculations. Each result is linked to saved numerical artifacts.</p>
+<table>
+<thead>
+<tr>
+<th>Recorded result</th>
+<th>ID test</th>
+<th>Larger-graph OOD test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q50 mean absolute error</td>
+<td>10.91 ms</td>
+<td>16.65 ms</td>
+</tr>
+<tr>
+<td>Mean absolute percentage error</td>
+<td>4.62%</td>
+<td>6.02%</td>
+</tr>
+<tr>
+<td>Raw Q95 empirical coverage</td>
+<td>99.00%</td>
+<td>95.38%</td>
+</tr>
+<tr>
+<td>Calibrated coverage, pooled HI + LO</td>
+<td>99.29%</td>
+<td>96.52%</td>
+</tr>
+<tr>
+<td>Evaluation sample</td>
+<td>50 DAGs / 2,100 records</td>
+<td>50 DAGs / 2,100 records</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What the evidence supports.</strong> The stored predictions have low average percentage error on this simulator and degrade on larger graphs. Upper quantiles over-cover on ID data. A fixed calibration correction improves OOD coverage for high-criticality records, but the resulting 97.90% remains below the 99% target. The pooled coverage above combines groups with different targets and has no single nominal target.</p>
+<p><strong>What remains unresolved.</strong> Unequal baseline training budgets prevent a clean attribution of gains to architecture or loss. Record dependence within DAGs limits a simple conformal guarantee argument. Scheduling outcomes use predicted costs, with no independent execution replay.</p>
+<aside><p>This revision reorganizes existing evidence. No training, model inference, data generation, calibration fitting or scheduling experiment was rerun. Figures were redrawn and summaries checked from saved outputs. All runtime targets are synthetic; none are physical-hardware measurements.</p></aside>
+</section>
+<section class="page"><div class="eyebrow">01 / EXPERIMENTAL DESIGN</div><h1>Data and evaluation units</h1><p class="subtitle">A graph-level split with repeated node-context observations</p>
+<p>The dataset contains <strong>600 DAGs and 25,200 execution records</strong>. Each DAG contributes six distinct target nodes and seven contexts per target. Node selection covers source-like, sink-like, middle, high-degree, communication-heavy and random roles; replacement roles fill overlaps without reusing a target node. This is a designed node sample, not uniform sampling of every node in each graph.</p>
+<table>
+<thead>
+<tr>
+<th>Split</th>
+<th>DAGs</th>
+<th>Records</th>
+<th>Observed nodes / DAG</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Train</td>
+<td>400</td>
+<td>16,800</td>
+<td>51-497</td>
+<td>Weights and preprocessing</td>
+</tr>
+<tr>
+<td>Validation</td>
+<td>50</td>
+<td>2,100</td>
+<td>65-498</td>
+<td>Checkpoint / learning rate</td>
+</tr>
+<tr>
+<td>Calibration</td>
+<td>50</td>
+<td>2,100</td>
+<td>58-495</td>
+<td>HI / LO correction</td>
+</tr>
+<tr>
+<td>Test-ID</td>
+<td>50</td>
+<td>2,100</td>
+<td>51-487</td>
+<td>Within training size range</td>
+</tr>
+<tr>
+<td>Test-OOD</td>
+<td>50</td>
+<td>2,100</td>
+<td>515-997</td>
+<td>Larger graphs</td>
+</tr>
+</tbody>
+</table>
+<p>Graph identifiers are disjoint between splits. All 42 records from a graph remain in that graph's split. Task criticality is assigned at DAG level, with 25 HI and 25 LO DAGs in each 50-DAG split. Consequently, those splits contain 1,050 records per criticality group. Records sharing a DAG or target node are dependent; record count must not be interpreted as the number of independent graphs.</p>
+<p><strong>Target construction.</strong> The simulator sums compute, memory-transfer, incoming-communication and interference contributions, then adds load-dependent Gaussian noise and clips the result to a positive runtime. Core type and DVFS determine processing capacity and bandwidth. A shared latent load variable generates correlated CPU, bus, thermal, memory-pressure and queue-state features. Simulator coefficients and generation seeds are saved with the dataset.</p>
+<p><strong>Model inputs.</strong> Node features describe compute cycles, memory and incoming bytes, degree, operation type, criticality and forward/reverse topological levels. Edge features supply transferred bytes. The execution context includes core type, frequency, voltage and seven dynamic-state features. Simulator-only parameters, audit terms, target-selection identifiers and task deadlines are excluded from the model feature contract.</p>
+<aside><p>The supplied archive contains the exact existing DAGs and runtime records. The runtime-generation notebook consumes those graphs; it does not recreate the original graph-generation process. Restore the archive to inspect or reuse the recorded experiment.</p></aside>
+<p class="source">Evidence: <a href="../notebooks/01_generate_execution_time_dataset_25k.ipynb">notebooks/01_generate_execution_time_dataset_25k.ipynb</a>, <a href="../models/phase1/preprocessing/feature_contract.json">models/phase1/preprocessing/feature_contract.json</a>, <a href="../data/archives/dataset_manifest.json">data/archives/dataset_manifest.json</a></p>
+</section>
+<section class="page"><div class="eyebrow">02 / MODEL AND TRAINING</div><h1>Model, objective and checkpoint selection</h1><p class="subtitle">Architecture and training settings from the saved configuration</p>
+<p>A node encoder feeds three bidirectional, edge-aware attention layers. The target node's embedding is fused with a core-type embedding and numerical execution context. Four ordered outputs predict Q50, Q90, Q95 and Q99. Positive softplus increments enforce their order: Q50 &lt;= Q90 &lt;= Q95 &lt;= Q99. Zero quantile crossing follows from this construction and is not evidence that the quantiles are calibrated.</p>
+<p>The training objective is mean pinball loss over the four quantiles. For residual u = y - q and quantile level t, the per-record loss is max(t<em>u, (t-1)</em>u). Targets are standardized using training statistics. The Q50 head serves as a median point prediction; empirical coverage is the fraction of targets at or below each predicted quantile.</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th>Recorded value</th>
+<th>Configuration</th>
+<th>Recorded value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GNN layers / hidden size</td>
+<td>3 / 128</td>
+<td>Dropout</td>
+<td>0.10</td>
+</tr>
+<tr>
+<td>Attention / head hidden size</td>
+<td>64 / 128</td>
+<td>Initial learning rate</td>
+<td>0.001</td>
+</tr>
+<tr>
+<td>Maximum epochs / patience</td>
+<td>200 / 25</td>
+<td>Weight decay</td>
+<td>0.00001</td>
+</tr>
+<tr>
+<td>Completed / selected epoch</td>
+<td>103 / 78</td>
+<td>Seed</td>
+<td>20260807</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="figures/01_training.png" alt="Figure 1. Recorded training and validation losses. Checkpoint selection uses the minimum validation loss, at epoch 78; early stopping ends the run at epoch 103. Losses are in standardized target units."><figcaption>Figure 1. Recorded training and validation losses. Checkpoint selection uses the minimum validation loss, at epoch 78; early stopping ends the run at epoch 103. Losses are in standardized target units.</figcaption></figure>
+<p>Training and validation losses generally decrease and then stabilize. Their late-epoch proximity is consistent with convergence in this run, but does not establish robustness across seeds. The saved training log reports an NVIDIA RTX 3050 Ti Laptop GPU. Training loss is measured during optimization, while validation uses evaluation mode, so their levels need not match exactly.</p>
+<p class="source">Evidence: <a href="../models/phase1/config/phase1_config.json">models/phase1/config/phase1_config.json</a>, <a href="../results/phase1/history/training_history.csv">results/phase1/history/training_history.csv</a>, <a href="../notebooks/02_train_gnn_quantile_predictor.ipynb">notebooks/02_train_gnn_quantile_predictor.ipynb</a></p>
+</section>
+<section class="page"><div class="eyebrow">03 / PRIMARY RESULTS</div><h1>Prediction accuracy on held-out graphs</h1><p class="subtitle">Same saved predictor, two graph-size regimes</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Test-ID</th>
+<th>Test-OOD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q50 MAE (ms)</td>
+<td>10.91</td>
+<td>16.65</td>
+</tr>
+<tr>
+<td>Q50 RMSE (ms)</td>
+<td>17.46</td>
+<td>32.77</td>
+</tr>
+<tr>
+<td>Q50 MAPE (%)</td>
+<td>4.62</td>
+<td>6.02</td>
+</tr>
+<tr>
+<td>Q50 signed bias: prediction - target (ms)</td>
+<td>0.16</td>
+<td>-0.67</td>
+</tr>
+<tr>
+<td>Mean four-quantile pinball loss (ms)</td>
+<td>2.58</td>
+<td>4.52</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="figures/02_predictions.png" alt="Figure 2. Saved Q50 predictions against simulator targets, with the same axis limits in both panels. Each panel contains 2,100 records from 50 DAGs. The dashed line marks exact prediction; no points are removed."><figcaption>Figure 2. Saved Q50 predictions against simulator targets, with the same axis limits in both panels. Each panel contains 2,100 records from 50 DAGs. The dashed line marks exact prediction; no points are removed.</figcaption></figure>
+<p>On ID data, Q50 has a mean absolute error of 10.91 ms. On larger OOD graphs, MAE rises by 52.6%, to 16.65 ms. RMSE increases more sharply than MAE, indicating greater influence of large errors in the OOD split. Near-zero pooled signed bias does not imply small errors for every subgroup.</p>
+<p>These results describe recovery of this simulator's runtime function for the selected nodes and contexts. They do not measure performance on physical processors, unseen applications or a new simulator. All rows receive equal weight; because every DAG contributes 42 records, pooled additive averages also give each DAG equal total weight.</p>
+<aside><p>Numerical checks reproduce these metrics from stored predictions. The checks do not reload the model checkpoint. No repeated-seed experiment or graph-level confidence interval is available, so differences are reported descriptively.</p></aside>
+<p class="source">Evidence: <a href="../results/phase2/calibration/calibrated_test_id.csv">results/phase2/calibration/calibrated_test_id.csv</a>, <a href="../results/phase2/calibration/calibrated_test_ood.csv">results/phase2/calibration/calibrated_test_ood.csv</a>, <a href="../report/validation/verified_metrics.json">report/validation/verified_metrics.json</a></p>
+</section>
+<section class="page"><div class="eyebrow">04 / QUANTILE DIAGNOSTICS</div><h1>Coverage reveals conservative upper quantiles</h1><p class="subtitle">High coverage alone is not accurate quantile estimation</p>
+<table>
+<thead>
+<tr>
+<th>Quantile</th>
+<th>Nominal coverage</th>
+<th>ID coverage</th>
+<th>OOD coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q50</td>
+<td>50%</td>
+<td>49.57%</td>
+<td>52.19%</td>
+</tr>
+<tr>
+<td>Q90</td>
+<td>90%</td>
+<td>96.76%</td>
+<td>93.33%</td>
+</tr>
+<tr>
+<td>Q95</td>
+<td>95%</td>
+<td>99.00%</td>
+<td>95.38%</td>
+</tr>
+<tr>
+<td>Q99</td>
+<td>99%</td>
+<td>100.00%</td>
+<td>98.00%</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="figures/03_quantile_coverage.png" alt="Figure 3. Empirical minus nominal coverage, in percentage points. Zero denotes the nominal target. Positive values mean over-coverage; negative values mean under-coverage. Each value summarizes one split, not a confidence interval."><figcaption>Figure 3. Empirical minus nominal coverage, in percentage points. Zero denotes the nominal target. Positive values mean over-coverage; negative values mean under-coverage. Each value summarizes one split, not a confidence interval.</figcaption></figure>
+<p>Q50 is near its nominal level in aggregate. The ID Q90 and Q95 heads cover 96.76% and 99.00% of records, respectively, above their 90% and 95% nominal levels. This is useful evidence of conservatism, not a calibration success to be claimed from coverage alone. ID Q99 covers all observed records, but that finite observation does not imply certainty on future inputs.</p>
+<p>Under the larger-graph shift, Q95 coverage is 95.38%, while Q99 falls to 98.00%. Closer pooled coverage at Q95 can coexist with worse point error and subgroup under-coverage. The appropriate reading combines coverage with pinball loss, predicted-bound magnitude and subgroup diagnostics.</p>
+<p>Quantile values are ordered on every saved ID and OOD record. The original violin plots summarize the distribution of predicted quantile values across different observations; their width is not the conditional uncertainty of one fixed input. Likewise, similar boxplots of targets and Q50 predictions alone do not establish paired prediction accuracy; Figure 2 provides that comparison.</p>
+<p class="source">Evidence: <a href="../results/phase2/plots/reliability_data.csv">results/phase2/plots/reliability_data.csv</a>, <a href="../results/phase2/ood/test_id_vs_test_ood_global_metrics.csv">results/phase2/ood/test_id_vs_test_ood_global_metrics.csv</a>, <a href="../results/phase1/metrics/test_id_grouped_operation_type.csv">results/phase1/metrics/test_id_grouped_operation_type.csv</a></p>
+</section>
+<section class="page"><div class="eyebrow">05 / POST-HOC CALIBRATION</div><h1>Criticality-specific empirical upper bounds</h1><p class="subtitle">A fixed positive correction improves HI coverage under shift</p>
+<p>For each criticality group h, the implementation computes calibration residual scores s = max(0, y - Q95). It selects an upper order statistic and adds the resulting constant q_conf(h) to Q95. Target miscoverage is 0.01 for HI and 0.05 for LO. With 1,050 calibration records per group, the selected ranks are 1,041 and 999. Model weights are not updated by this post-processing step.</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Target</th>
+<th>Calibration records</th>
+<th>Zero scores</th>
+<th>Added bound (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HI</td>
+<td>99%</td>
+<td>1,050</td>
+<td>98.00%</td>
+<td>15.666</td>
+</tr>
+<tr>
+<td>LO</td>
+<td>95%</td>
+<td>1,050</td>
+<td>98.86%</td>
+<td>0.000</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="figures/04_conformal.png" alt="Figure 4. Raw Q95 and calibrated upper-bound coverage on held-out records, with group-specific target lines. The vertical axis is intentionally restricted to show coverage differences; markers represent empirical rates."><figcaption>Figure 4. Raw Q95 and calibrated upper-bound coverage on held-out records, with group-specific target lines. The vertical axis is intentionally restricted to show coverage differences; markers represent empirical rates.</figcaption></figure>
+<p>For HI records, coverage changes from 99.43% to 100.00% on ID and from 95.62% to 97.90% on OOD. For LO records, coverage remains 98.57% on ID and 95.14% on OOD. The zero LO correction is consistent with an already conservative base prediction and a nonnegative score that can only retain or widen the bound.</p>
+<p><strong>Selection provenance.</strong> Q95 was chosen after inspecting the pre-existing Phase 1 test-ID coverage. The ID calibration comparison is therefore exploratory rather than a fully untouched confirmation of that design choice. A future confirmatory study should choose the base quantile on validation data and reserve a new test set.</p>
+<aside><p>A standard split-conformal interpretation requires appropriate exchangeability. Repeated, role-selected records within DAGs and OOD shift complicate that assumption. This report therefore treats coverage as empirical evidence, not an established finite-sample safety guarantee. Record-level marginal coverage also does not imply simultaneous coverage of every node or deadline in a DAG.</p></aside>
+<p class="source">Evidence: <a href="../models/phase2/calibration/conformal_state.json">models/phase2/calibration/conformal_state.json</a>, <a href="../results/phase2/calibration/coverage_by_criticality.csv">results/phase2/calibration/coverage_by_criticality.csv</a>, <a href="../src/phase2/conformal.py">src/phase2/conformal.py</a></p>
+</section>
+<section class="page"><div class="eyebrow">06 / SUBGROUP ANALYSIS</div><h1>Where the predictor is less reliable</h1><p class="subtitle">Graph size, hardware condition and selected node role</p>
+<figure><img src="figures/05_subgroups.png" alt="Figure 5. Q50 MAE by graph size and DVFS level. Size bins are ordered numerically; the dashed boundary separates ID and OOD sizes. Each ID bin contains 420 records (10 DAGs); OOD bins contain 882 and 1,218 records (21 and 29 DAGs). DVFS results use OOD records only."><figcaption>Figure 5. Q50 MAE by graph size and DVFS level. Size bins are ordered numerically; the dashed boundary separates ID and OOD sizes. Each ID bin contains 420 records (10 DAGs); OOD bins contain 882 and 1,218 records (21 and 29 DAGs). DVFS results use OOD records only.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Selected role (OOD)</th>
+<th>Records</th>
+<th>Q50 MAE (ms)</th>
+<th>Raw Q95 coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source-like</td>
+<td>350</td>
+<td>4.99</td>
+<td>99.14%</td>
+</tr>
+<tr>
+<td>High-degree</td>
+<td>245</td>
+<td>12.90</td>
+<td>96.73%</td>
+</tr>
+<tr>
+<td>Middle</td>
+<td>350</td>
+<td>19.30</td>
+<td>93.14%</td>
+</tr>
+<tr>
+<td>Communication-heavy</td>
+<td>301</td>
+<td>25.34</td>
+<td>90.03%</td>
+</tr>
+<tr>
+<td>Sink-like</td>
+<td>350</td>
+<td>23.82</td>
+<td>94.00%</td>
+</tr>
+</tbody>
+</table>
+<p>Source-like nodes have lower absolute errors than communication-heavy and sink-like nodes in this sample. Communication-heavy OOD records have raw Q95 coverage of 90.03%, illustrating why an acceptable pooled number can conceal a weaker subgroup. Node roles were selected by design; groups differ in runtime scale and graph context, so this is not a controlled causal comparison of topology.</p>
+<p>Lower DVFS levels have greater absolute errors, but the corresponding runtimes are also longer. The OOD MAPE values across levels 0-3 are approximately 6.05%, 5.56%, 5.94% and 6.52%; thus the absolute-error trend should not be described as a monotonic relative-accuracy improvement. These observations motivate subgroup reporting rather than a claim that one feature independently causes the difference.</p>
+<p>The stored critical-path analysis uses a longest-hop topological proxy, not a compute-weighted critical path. Its subgroup comparisons are descriptive. No subgroup significance tests or graph-cluster uncertainty estimates were performed.</p>
+<p class="source">Evidence: <a href="../results/phase2/ood/accuracy_vs_graph_size.csv">results/phase2/ood/accuracy_vs_graph_size.csv</a>, <a href="../results/phase2/ood/grouped_ood_metrics_by_dvfs_level.csv">results/phase2/ood/grouped_ood_metrics_by_dvfs_level.csv</a>, <a href="../results/phase2/ood/communication_role_accuracy.csv">results/phase2/ood/communication_role_accuracy.csv</a></p>
+</section>
+<section class="page"><div class="eyebrow">07 / BASELINE COMPARISON</div><h1>What the comparison can establish</h1><p class="subtitle">An exploratory comparison of runs with different budgets</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Training DAGs / epochs</th>
+<th>MAE (ms)</th>
+<th>RMSE (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MLP, no message passing</td>
+<td>150 / 8</td>
+<td>68.70</td>
+<td>99.06</td>
+</tr>
+<tr>
+<td>GNN mean</td>
+<td>150 / 8</td>
+<td>45.72</td>
+<td>71.17</td>
+</tr>
+<tr>
+<td>GNN mean without z_t</td>
+<td>150 / 8</td>
+<td>47.89</td>
+<td>71.39</td>
+</tr>
+<tr>
+<td>GNN quantile, Q50</td>
+<td>400 / 103</td>
+<td>10.91</td>
+<td>17.46</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="figures/06_baselines.png" alt="Figure 6. The saved baseline results, with training budgets shown on the labels. Baselines use 30 validation DAGs; the main model uses 50. The main model selects epoch 78 from a 103-epoch run. MAE values come directly from the saved comparison table."><figcaption>Figure 6. The saved baseline results, with training budgets shown on the labels. Baselines use 30 validation DAGs; the main model uses 50. The main model selects epoch 78 from a 103-epoch run. MAE values come directly from the saved comparison table.</figcaption></figure>
+<p>The main quantile model has the lowest recorded MAE, while the message-passing mean baseline outperforms the MLP under their reduced training budgets. This is evidence about these specific runs. Architecture, training objective, model capacity and optimization exposure are not all controlled, so the comparison does not isolate a causal benefit of graph structure or quantile loss.</p>
+<p>The z_t-aware GNN mean has 45.72 ms MAE versus 47.89 ms without z_t. There are no repeated runs to establish whether this difference persists across initialization and training variation; statistical significance has not been assessed. Increasing loss across load bins is also insufficient by itself to prove that a trained model uses the load features.</p>
+<aside><p>A stronger ablation would match training data, optimization budget and model selection; compare quantile and mean objectives on the same backbone; and repeat runs with multiple seeds. Those experiments have not been performed for this revision.</p></aside>
+<p class="source">Evidence: <a href="../results/phase2/baselines/model_comparison.csv">results/phase2/baselines/model_comparison.csv</a>, <a href="../scripts/run_phase2_baselines.py">scripts/run_phase2_baselines.py</a>, <a href="../src/phase2/baselines.py">src/phase2/baselines.py</a></p>
+</section>
+<section class="page"><div class="eyebrow">08 / STRESS ANALYSIS</div><h1>Separate target-backed tests from input probes</h1><p class="subtitle">Counterfactual inputs do not supply counterfactual ground truth</p>
+<table>
+<thead>
+<tr>
+<th>OOD load group</th>
+<th>Records</th>
+<th>Q50 MAE (ms)</th>
+<th>Q95 coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Other 90%</td>
+<td>1890</td>
+<td>16.22</td>
+<td>95.61%</td>
+</tr>
+<tr>
+<td>Highest-load 10%</td>
+<td>210</td>
+<td>20.55</td>
+<td>93.33%</td>
+</tr>
+</tbody>
+</table>
+<p>The high-load subset is the upper decile of an evaluation-set composite of standardized memory activity, bus utilization, thermal pressure and release jitter. It uses existing simulator targets, so prediction errors can be measured. It is an exploratory stress slice, not a prospective threshold learned on training data.</p>
+<figure><img src="figures/07_input_stress.png" alt="Figure 7. Two descriptive input probes using stored model outputs. Left: changing the active-core-count feature. Right: overriding memory activity, bus utilization, thermal pressure and jitter. Neither probe includes regenerated runtime targets, so neither measures accuracy under those interventions."><figcaption>Figure 7. Two descriptive input probes using stored model outputs. Left: changing the active-core-count feature. Right: overriding memory activity, bus utilization, thermal pressure and jitter. Neither probe includes regenerated runtime targets, so neither measures accuracy under those interventions.</figcaption></figure>
+<p>The active-core-count probe changes an input from 4 to 8, 16 and 32. The predictor was trained on counts 1-4; the 32-core input is about 36 training standard deviations from the mean. Predicted Q50 and the calibrated bound decrease slightly. This records extrapolation behavior, not speedup, measured contention, or validation of a physically different multicore system.</p>
+<p>The overload probe sets memory_active_tasks=10, bus_utilization=1.4, thermal_pressure=1.3 and release_jitter_us=900. Mean calibrated cost increases from 292.93 to 532.71 ms (+81.86%). The values exceed training ranges and are a numerical sensitivity probe; they do not establish correct predictions or maintained coverage in a realizable overload scenario.</p>
+<p class="source">Evidence: <a href="../results/phase2/drift/tail_load_stress_accuracy.csv">results/phase2/drift/tail_load_stress_accuracy.csv</a>, <a href="../results/phase2/scalability/core_scalability_summary.csv">results/phase2/scalability/core_scalability_summary.csv</a>, <a href="../results/phase2/drift/synthetic_overload_comparison.csv">results/phase2/drift/synthetic_overload_comparison.csv</a></p>
+</section>
+<section class="page"><div class="eyebrow">09 / ADAPTIVE CALIBRATION</div><h1>Past-only, expanding-history recalibration</h1><p class="subtitle">A retrospective sequence ordered by graph identifier</p>
+<p>The adaptive routine sorts OOD graphs by identifier within each criticality group and processes blocks of five DAGs. Before each block, it computes a correction using residuals from <strong>all earlier blocks</strong>. It starts with zero correction when no prior residuals are available. No future block contributes to its current bound.</p>
+<aside><p>The implementation is an expanding-history method, not a fixed-length sliding window. Historical filenames retain "sliding_window" for traceability. The graph-ID order is artificial and does not establish a measured temporal-drift process.</p></aside>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Target</th>
+<th>Static coverage</th>
+<th>Expanding coverage</th>
+<th>Mean bound: static / expanding (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HI</td>
+<td>99.00%</td>
+<td>97.90%</td>
+<td>98.67%</td>
+<td>328.64 / 355.59</td>
+</tr>
+<tr>
+<td>LO</td>
+<td>95.00%</td>
+<td>95.14%</td>
+<td>96.19%</td>
+<td>293.06 / 297.96</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="figures/08_adaptation.png" alt="Figure 8. Recorded coverage with static and past-only expanding-history corrections. The restricted vertical scale highlights the difference. All points use the same OOD records, but the adaptive method acquires earlier OOD labels while the static method does not."><figcaption>Figure 8. Recorded coverage with static and past-only expanding-history corrections. The restricted vertical scale highlights the difference. All points use the same OOD records, but the adaptive method acquires earlier OOD labels while the static method does not.</figcaption></figure>
+<p>Coverage rises from 97.90% to 98.67% for HI and from 95.14% to 96.19% for LO. Mean bounds also rise, by about 8.20% and 1.67%, respectively. HI remains below its nominal 99% target. This demonstrates the recorded coverage-budget tradeoff for one ordering, without proving a general online coverage guarantee or superiority under other arrival sequences.</p>
+<p>Interpretation should account for access to revealed labels, the zero-correction first block and dependence within DAGs. A temporal evaluation with label delays, alternative orders and repeated streams would be needed before making operational claims.</p>
+<p class="source">Evidence: <a href="../src/phase2/drift.py">src/phase2/drift.py</a>, <a href="../scripts/run_phase2_drift.py">scripts/run_phase2_drift.py</a>, <a href="../results/phase2/drift/static_vs_sliding_window_calibration.csv">results/phase2/drift/static_vs_sliding_window_calibration.csv</a></p>
+</section>
+<section class="page"><div class="eyebrow">10 / SCHEDULING-COST ANALYSIS</div><h1>Estimated feasibility under alternative costs</h1><p class="subtitle">No independent runtime replay is present in this experiment</p>
+<p>Each of 50 ID DAGs is planned separately on four processors (two big, two little). The predictor supplies every node/core pair at the highest DVFS level and a representative mean context. The same chosen estimates are used to construct the schedule and calculate finish times. Consequently, all deadline misses and tardiness values below are <strong>predicted planning outcomes</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>List policy</th>
+<th>Assumed costs</th>
+<th>Predicted misses</th>
+<th>Predicted tardiness (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rank-based</td>
+<td>Q50</td>
+<td>84.00%</td>
+<td>5.29</td>
+</tr>
+<tr>
+<td>Rank-based</td>
+<td>Q95</td>
+<td>96.00%</td>
+<td>6.73</td>
+</tr>
+<tr>
+<td>Rank-based</td>
+<td>Calibrated</td>
+<td>98.00%</td>
+<td>7.40</td>
+</tr>
+<tr>
+<td>Deadline-partitioned</td>
+<td>Q50</td>
+<td>84.00%</td>
+<td>5.31</td>
+</tr>
+<tr>
+<td>Deadline-partitioned</td>
+<td>Q95</td>
+<td>96.00%</td>
+<td>6.74</td>
+</tr>
+<tr>
+<td>Deadline-partitioned</td>
+<td>Calibrated</td>
+<td>98.00%</td>
+<td>7.42</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="figures/09_scheduling.png" alt="Figure 9. Predicted deadline-miss rates and tardiness using three node-cost estimators. More conservative assumed durations produce more pessimistic feasibility estimates here. This does not show measured runtime degradation caused by calibration."><figcaption>Figure 9. Predicted deadline-miss rates and tardiness using three node-cost estimators. More conservative assumed durations produce more pessimistic feasibility estimates here. This does not show measured runtime degradation caused by calibration.</figcaption></figure>
+<p>The policy labeled HEFT in the original code uses upward ranks and earliest-finish assignment, but does not insert tasks into earlier idle gaps. It is therefore described here as HEFT-like rank-based list scheduling. The second policy uses deadline-derived priorities with the same append-only processor assignment.</p>
+<p>Similar predicted outcomes do not establish that core count is the limiting cause. A missed deadline in one heuristic plan does not prove that no feasible plan exists. Likewise, node-level quantile or conformal bounds do not automatically provide a DAG-level deadline guarantee. Independent execution replay is needed to evaluate actual deadline-miss performance.</p>
+<p class="source">Evidence: <a href="../src/phase2/scheduling.py">src/phase2/scheduling.py</a>, <a href="../scripts/run_phase2_scheduling.py">scripts/run_phase2_scheduling.py</a>, <a href="../results/phase2/scheduling/realtime_metrics.csv">results/phase2/scheduling/realtime_metrics.csv</a></p>
+</section>
+<section class="page"><div class="eyebrow">11 / ADDITIONAL DIAGNOSTICS</div><h1>Supplementary evidence and its limits</h1><p class="subtitle">Saved measurements that help explain the experiment</p>
+<p><strong>Inference timing.</strong> The stored CPU timing CSV records one graph-level forward evaluation per graph. Times depend on graph structure and the original execution environment. They were not remeasured for this report, and are not a worst-case execution-time benchmark.</p>
+<table>
+<thead>
+<tr>
+<th>Split</th>
+<th>Mean (ms)</th>
+<th>Median (ms)</th>
+<th>Maximum observed (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>test_id</td>
+<td>27.20</td>
+<td>13.70</td>
+<td>141.86</td>
+</tr>
+<tr>
+<td>test_ood</td>
+<td>118.36</td>
+<td>55.64</td>
+<td>881.73</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Calibration sensitivity.</strong> A stored test-ID sweep considers base heads Q90/Q95/Q99 and risk levels 0.01/0.05/0.10. At risk 0.01, the HI / LO corrections are 34.469 / 13.646 ms for Q90, 15.666 / 2.457 ms for Q95, and zero for Q99. This sweep uses symmetric risk levels, whereas the main setting uses 0.01 for HI and 0.05 for LO. These are exploratory sensitivity results, not a fresh test-set selection procedure.</p>
+<p><strong>Mixed-criticality proxy.</strong> Among HI records, exceeding the hypothetical LO-level raw Q95 budget occurs in 0.57% of ID and 4.38% of OOD observations. Exceeding the HI calibrated bound occurs in 0.00% and 2.10%. These are static per-record overrun rates. No runtime mode-switch controller, LO-task dropping or simultaneous multi-DAG workload was simulated, so continuous service degradation cannot be inferred.</p>
+<p><strong>Embedding diagnostics.</strong> On OOD records, embedding norm has a correlation of -0.267 with absolute Q50 error; distance from the graph-mean embedding has a correlation of +0.186. These are observational associations. Embedding magnitude is not itself a validated confidence score, and the correlations do not establish causation or independent evidence of uncertainty quality.</p>
+<p><strong>Energy.</strong> No energy measurements or energy-optimized schedules are reported. Runtime and DVFS observations alone do not quantify an energy saving. The earlier qualitative energy interpretation is omitted because it is not supported by a calibrated power/energy experiment.</p>
+<p class="source">Evidence: <a href="../results/phase2/ood/inference_time_vs_graph_size.csv">results/phase2/ood/inference_time_vs_graph_size.csv</a>, <a href="../results/phase2/calibration/calibration_sensitivity_sweep.csv">results/phase2/calibration/calibration_sensitivity_sweep.csv</a>, <a href="../results/phase2/ood/mixed_criticality_mode_switch.csv">results/phase2/ood/mixed_criticality_mode_switch.csv</a>, <a href="../results/phase2/ood/embedding_error_correlation_test_ood.csv">results/phase2/ood/embedding_error_correlation_test_ood.csv</a></p>
+</section>
+<section class="page"><div class="eyebrow">12 / VALIDITY AND NEXT STEPS</div><h1>What this study establishes</h1><p class="subtitle">Keep the claims proportional to the experimental design</p>
+<table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Supported reading</th>
+<th>Remaining limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Held-out simulator predictions</td>
+<td>Recorded point error and quantile coverage</td>
+<td>No physical-hardware validation</td>
+</tr>
+<tr>
+<td>Larger-graph test split</td>
+<td>Degradation on this structural shift</td>
+<td>Not all forms of distribution shift</td>
+</tr>
+<tr>
+<td>HI / LO correction</td>
+<td>Observed coverage-budget tradeoff</td>
+<td>Dependence and shift limit guarantees</td>
+</tr>
+<tr>
+<td>Reduced-budget baselines</td>
+<td>Performance of these recorded runs</td>
+<td>No controlled attribution of gains</td>
+</tr>
+<tr>
+<td>Input overrides</td>
+<td>Response of predictions to feature changes</td>
+<td>No new targets or accuracy estimate</td>
+</tr>
+<tr>
+<td>Estimated schedules</td>
+<td>Feasibility under assumed node costs</td>
+<td>No independent execution replay</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Model and preprocessing provenance.</strong> Phase 1 fits preprocessing on training data and selects model weights by validation loss. In the retained Phase 2 execution path, importing the extracted Phase 1 module also refits training statistics and writes preprocessing/configuration artifacts. This contradicts a strict load-only description. With identical training data the statistics may match, but the path should be refactored and verified before a new experiment is called a fully frozen reproduction. This presentation revision does not execute or silently repair that historical path.</p>
+<p><strong>Statistical scope.</strong> There is one recorded seed, 50 evaluation DAGs per split and repeated contexts within graphs. No confidence intervals for aggregate metrics or repeated-run significance claims are made. The Q95 choice used prior ID-test information. These constraints do not invalidate the recorded descriptive metrics, but limit confirmatory claims and theoretical guarantees.</p>
+<p><strong>Prioritized follow-up experiments.</strong> First, separate pure model definitions from training and preprocessing side effects, and verify load-only prediction equivalence. Second, match baseline data and training budgets and repeat seeds. Third, reserve a new test set for calibration design and use a graph-aware sampling/calibration analysis. Fourth, replay fixed schedules against independent simulator runtimes before assessing deadline performance. These are proposed extensions, not completed results.</p>
+<aside><p>The substantive result is a documented experimental pipeline with identifiable strengths and failure modes: accurate simulator point predictions, conservative ID upper quantiles, subgroup weaknesses under larger-graph shift, and a clear separation between prediction-based planning and execution-based validation.</p></aside>
+<p class="source">Evidence: <a href="../src/phase1/bootstrap.py">src/phase1/bootstrap.py</a>, <a href="../src/_extracted_phase1.py">src/_extracted_phase1.py</a>, <a href="../report/validation/checks.json">report/validation/checks.json</a></p>
+</section>
+<section class="page"><div class="eyebrow">13 / ARTIFACTS AND REPRODUCIBILITY</div><h1>How to inspect the submitted evidence</h1><p class="subtitle">A self-contained package of existing data, code and results</p>
+<p><strong>Start here.</strong> Read this report, then inspect the saved predictions and numerical tables linked below. The package includes model checkpoints, the original experimental notebooks, the original result files, redrawn report figures and a compressed copy of the exact dataset. No external graph dataset is needed to restore these recorded inputs.</p>
+<table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Location / purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Updated overview</td>
+<td>README.md</td>
+</tr>
+<tr>
+<td>Current report</td>
+<td>PHASE2_REPORT.md / PHASE2_REPORT.pdf</td>
+</tr>
+<tr>
+<td>Readable browser version</td>
+<td>report/research_report.html</td>
+</tr>
+<tr>
+<td>Report figures</td>
+<td>report/figures/ (PNG and vector PDF)</td>
+</tr>
+<tr>
+<td>Dataset restoration</td>
+<td>python scripts/prepare_data.py</td>
+</tr>
+<tr>
+<td>Numerical consistency check</td>
+<td>python scripts/audit_saved_results.py</td>
+</tr>
+<tr>
+<td>Original predictions and tables</td>
+<td>results/phase1/ and results/phase2/</td>
+</tr>
+<tr>
+<td>Weights and preprocessing</td>
+<td>models/phase1/ and models/phase2/</td>
+</tr>
+<tr>
+<td>Source data / code checksums</td>
+<td>report/validation/source_hashes.json</td>
+</tr>
+<tr>
+<td>Superseded reports</td>
+<td>docs/archive/; retained for provenance</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Review without computation.</strong> Tables and figures are already included. Dataset restoration only decompresses and verifies files. The audit recalculates summary arithmetic from saved outputs and checks agreement with stored tables; it does not run models or regenerate experimental results. Small floating-point/CSV rounding differences are allowed, far below the displayed precision.</p>
+<p><strong>Rebuild the presentation.</strong> Install requirements-report.txt, then run <code>python scripts/build_report_figures.py</code> and <code>python scripts/build_research_report.py</code>. These commands use existing results only. The PDF, HTML and Markdown share one editorial source in <code>report/content.py</code>. Dataset restoration and the numerical audit use only the Python standard library.</p>
+<p><strong>Historical code.</strong> The training and Phase 2 scripts are preserved as the experimental record, including the preprocessing import side effects documented on the preceding page. Original notebook outputs and old plot files retain their historical labels. The revised report and report/figures/ are the current interpretation; archived reports should not be treated as the current summary.</p>
+<p><strong>Revision record.</strong> Baseline and timing numbers were synchronized with their CSVs; graph-size bins were reordered; scheduling outcomes were labeled as predicted; adaptive calibration was renamed to expanding history; and unsupported safety, energy and causal claims were removed. The saved predictions, learned parameters and original numerical results were not changed.</p>
+<aside><p>Project repository: https://github.com/arminmahmudinezhad-gif/dag-runtime-predictor<br />
+The accompanying package contains the reviewed artifacts, including the dataset archive and evidence checksums. Consult its revision date when comparing it with other repository versions.</p></aside>
+</section></body></html>

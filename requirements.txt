@@ -11,3 +11,6 @@ markdown>=3.4
 beautifulsoup4>=4.12
 arabic-reshaper>=3.0
 python-bidi>=0.4
+
+# Explicit runtime-data generation dependency
+networkx>=3.0

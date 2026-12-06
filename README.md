@@ -1,138 +1,108 @@
-# Risk-Calibrated DAG Runtime Prediction with Graph Neural Networks
+# Probabilistic DAG Runtime Prediction
 
-This repository studies execution-time prediction for nodes in directed acyclic graphs (DAGs) running on a heterogeneous multicore platform with dynamic voltage and frequency scaling (DVFS). It combines a graph neural network (GNN) quantile predictor with group-wise split conformal calibration, then evaluates accuracy, distribution shift, drift, scalability, and downstream real-time scheduling behavior.
+**A Real-Time Systems course project at Sharif University of Technology**  
+Prepared by Armin Mahmudi Nezhad
 
-The project was developed for a Real-Time Systems course at Sharif University of Technology. All reported ground truth comes from a synthetic simulator; the results should not be interpreted as measurements from physical hardware.
+This project predicts execution-time quantiles for selected nodes in directed acyclic graphs (DAGs), using graph structure, hardware settings and runtime context. It then examines empirical coverage, larger-graph generalization, criticality-specific calibration and schedule feasibility under alternative predicted costs.
 
-## Overview
+All execution-time targets come from a **synthetic simulator**. The project is a documented experimental study; its results are not measurements from physical hardware.
 
-The pipeline has two stages:
+## Start with the report
 
-1. **Quantile runtime prediction.** A GNN predicts per-node execution-time quantiles (`Q50`, `Q90`, `Q95`, and `Q99`) using graph structure, task attributes, hardware type, DVFS state, and runtime context.
-2. **Risk calibration and systems evaluation.** Group-wise split conformal prediction calibrates upper bounds separately for high- and low-criticality tasks. The frozen predictor is then tested under in-distribution and out-of-distribution conditions, synthetic drift, core-count stress, and two DAG schedulers.
+- **[English research report (PDF)](PHASE2_REPORT.pdf)** - experimental design, figures, results and interpretation.
+- [Report in Markdown](PHASE2_REPORT.md) - the same content, readable on GitHub.
+- [Browser version](report/research_report.html) - open locally for a readable HTML layout.
+- [Numerical audit](report/validation/checks.json) - consistency checks on saved outputs.
 
-```mermaid
-flowchart LR
-    A[Synthetic DAGs] --> B[Node and graph features]
-    B --> C[GNN quantile predictor]
-    C --> D[Q50 / Q90 / Q95 / Q99]
-    D --> E[Criticality-aware conformal calibration]
-    E --> F[Calibrated upper bound]
-    F --> G[OOD, drift, scalability, and scheduling analysis]
-```
+The report was revised on **6 December 2026** using existing artifacts. No training, model inference, data generation, calibration fitting or scheduling experiment was rerun for this revision. Tables and figures were synchronized with the stored results. The historical numerical outputs and learned parameters are preserved.
 
-## Key empirical results
+## What was evaluated?
 
-| Evaluation | Result |
-|---|---:|
-| Q50 MAE, test-ID | **10.91 ms** |
-| Q50 MAE, test-OOD | **16.65 ms** |
-| Raw Q95 coverage, test-ID | **99.00%** |
-| Raw Q95 coverage, test-OOD | **95.38%** |
-| Calibrated overall coverage, test-ID | **99.29%** |
-| Calibrated overall coverage, test-OOD | **96.52%** |
-| Q50 quantile-crossing rate | **0.00%** |
+| Stage | Design | Evidence |
+| --- | --- | --- |
+| Runtime prediction | Bidirectional edge-aware GNN; Q50/Q90/Q95/Q99 heads | Saved predictions and pinball/point-error metrics |
+| Generalization | 50 ID DAGs versus 50 larger OOD DAGs | Pooled and subgroup error/coverage |
+| Calibration | Q95 plus a constant correction for HI and LO criticality | Observed coverage and bound inflation |
+| Stress probes | Tail-load subsets and feature overrides | Target-backed errors or descriptive prediction changes, as applicable |
+| Adaptive correction | Past-only expanding history, in graph-ID order | Retrospective coverage-budget tradeoff |
+| Scheduling costs | Two list policies, four processors, one DAG at a time | **Predicted** deadline misses and tardiness |
 
-On test-ID data, the frozen quantile GNN achieved a Q50 MAE of 10.91 ms, compared with 45.72 ms for a separately trained mean-regression GNN and 68.70 ms for an MLP without graph structure. These baselines used a reduced training budget, so the comparison supports a directional conclusion rather than a fully tuned benchmark claim.
+## Main saved results
 
-![Model comparison](results/phase2/plots/model_comparison_mae.png)
+Each test split contains **50 DAGs and 2,100 records**. Lower error is better; coverage must be interpreted relative to its nominal target.
 
-The conformal layer uses a Q95 base prediction with target marginal coverage of 99% for high-criticality nodes and 95% for low-criticality nodes. Under structural distribution shift, observed calibrated coverage was 97.90% for high-criticality nodes and 95.14% for low-criticality nodes. The high-criticality OOD result falls below its nominal target, illustrating the limits of exchangeability-based calibration under shift.
+| Metric | Test-ID | Larger-graph test-OOD |
+| --- | ---: | ---: |
+| Q50 MAE | 10.91 ms | 16.65 ms |
+| Q50 RMSE | 17.46 ms | 32.77 ms |
+| Q50 MAPE | 4.62% | 6.02% |
+| Raw Q95 coverage (nominal 95%) | 99.00% | 95.38% |
+| Calibrated HI coverage (target 99%) | 100.00% | 97.90% |
+| Calibrated LO coverage (target 95%) | 98.57% | 95.14% |
 
-![Coverage before and after calibration](results/phase2/plots/coverage_before_after_calibration.png)
+![Saved Q50 predictions on ID and OOD graphs](report/figures/02_predictions.png)
 
-## Scheduling interpretation
+The predictor has low average percentage error on this simulator and higher error on larger graphs. Upper quantiles are conservative on ID data. Calibration improves OOD HI coverage, but does not reach its 99% target.
 
-The scheduling experiment evaluates 50 test-ID DAGs independently on an idle 4-core platform using HEFT and a deadline-aware list scheduler. The deadline-miss ratio increases from 0.84 with optimistic Q50 costs to 0.98 with fully calibrated conservative bounds. This is an important negative result: the calibrated bound is useful for admission and safety analysis, but is too pessimistic to use directly as a throughput-oriented scheduling cost on an undersized platform.
+## How to read the comparisons
 
-![Scheduling comparison](results/phase2/plots/scheduling_comparison.png)
+- **Baselines:** recorded MAEs are 68.70 ms (MLP), 45.72 ms (GNN mean), 47.89 ms (GNN mean without dynamic state) and 10.91 ms (main Q50 predictor). Baselines use 150 training DAGs and 8 epochs; the main model uses 400 DAGs and a 103-epoch run. These are exploratory run comparisons, not a controlled attribution of gains.
+- **Scheduling:** the reported 84% / 96% / 98% miss rates use Q50 / Q95 / calibrated costs to both plan and calculate completion times. They are predicted feasibility outcomes, not observed deadline misses in an independent execution replay.
+- **Calibration:** the base-head choice used pre-existing ID-test results. Records repeat within DAGs, and OOD graphs differ from calibration graphs. The report presents empirical coverage, without asserting an established safety guarantee.
+- **Adaptive analysis:** historical files use “sliding_window”; the implementation actually retains all prior residuals, so the current report calls it **expanding history**.
 
-## Repository structure
+## Inspect the evidence without rerunning experiments
 
-```text
-.
-├── data/                  # Generation instructions; full generated dataset is not tracked
-├── models/                # Frozen predictor, preprocessing state, and calibration state
-├── notebooks/             # Dataset generation, Phase 1 training, and narrated Phase 2 analysis
-├── results/               # Metrics, tables, predictions, and figures
-├── scripts/               # Reproducible Phase 2 experiment entry points
-├── src/
-│   ├── phase1/            # Frozen-model reconstruction
-│   └── phase2/            # Calibration, OOD, drift, scalability, and scheduling modules
-├── PHASE2_REPORT.md       # Full technical report in English
-├── PHASE2_REPORT_FA.md    # Full technical report in Persian
-└── requirements.txt
-```
-
-## Installation
-
-Python 3.10 or newer is recommended.
+The results, checkpoints and report figures are already included. To restore the exact supplied dataset:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+python3 scripts/prepare_data.py
 ```
 
-PyTorch Geometric may require a platform-specific installation command for some CUDA configurations. Consult its installation guide if the standard `pip` installation does not match your PyTorch/CUDA build.
+This only extracts and verifies `data/archives/dag_runtime_dataset_25k.tar.gz`. It does not generate data or run a model. The archive is approximately **29.8 MB**, expands to approximately **148.6 MB**, and contains 600 DAGs, their features and simulator parameters, and all 25,200 records. Existing dataset files are verified rather than overwritten.
 
-## Data preparation
-
-The full generated dataset is intentionally excluded from Git because it contains more than ten thousand small artifacts and substantially increases repository size. Generate it locally with:
+To check the saved summary arithmetic:
 
 ```bash
-jupyter lab notebooks/01_generate_execution_time_dataset_25k.ipynb
+python3 scripts/audit_saved_results.py
 ```
 
-The expected output directory is:
+Both commands use the Python standard library. The audit checks point metrics, pinball loss, coverage, baseline predictions, predicted scheduling summaries and adaptive results. It does not test model inference or statistical guarantees.
 
-```text
-data/dag_runtime_dataset_25k/
-```
-
-See [`data/README.md`](data/README.md) for the expected layout.
-
-## Reproducing the experiments
-
-Train and export the Phase 1 quantile predictor with:
-
-```text
-notebooks/02_train_gnn_quantile_predictor.ipynb
-```
-
-After generating the dataset and Phase 1 artifacts, run Phase 2 from the repository root:
+## Rebuild only the report and figures
 
 ```bash
-python scripts/run_phase2_inference.py
-python scripts/run_phase2_calibration.py
-python scripts/run_phase2_ood_structure.py
-python scripts/run_phase2_scalability.py
-python scripts/run_phase2_drift.py
-python scripts/run_phase2_scheduling.py
-python scripts/run_phase2_baselines.py
-python scripts/run_phase2_deepdive.py
-python scripts/run_phase2_plots.py
+python3 -m pip install -r requirements-report.txt
+python3 scripts/audit_saved_results.py
+python3 scripts/build_report_figures.py
+python3 scripts/build_research_report.py
 ```
 
-Generated metrics and figures are written under `results/phase2/`. The committed result files allow the findings to be inspected without rerunning the full pipeline.
+These commands consume saved outputs only. The PDF, HTML and Markdown share their editorial source in `report/content.py`. Each of the nine report figures is supplied as PNG and vector PDF. Original plots remain under `results/` as historical artifacts.
 
-## Methodological safeguards
+## Historical experimental workflow
 
-- The Phase 1 predictor and preprocessing state are frozen before Phase 2 evaluation.
-- Calibration and evaluation splits are kept separate.
-- Conformal corrections are fitted separately for high- and low-criticality nodes.
-- Results are reported for both in-distribution and structurally shifted DAGs.
-- Quantile predictions are compared with independent MLP and mean-regression GNN baselines.
-- Scheduling results report deadline-miss ratio and tardiness, not only makespan.
+The original notebooks and scripts are retained for inspection:
 
-## Limitations
+1. `notebooks/01_generate_execution_time_dataset_25k.ipynb` generates runtime records **from existing DAGs**. See [data instructions](data/README.md) for its source and destination paths. The original DAG-generation program is not supplied, but the exact source graphs are included in the archive.
+2. `notebooks/02_train_gnn_quantile_predictor.ipynb` contains model construction, training and the original Phase 1 outputs.
+3. `notebooks/03_phase2_calibration_scheduling.ipynb` and `scripts/run_phase2_*.py` contain the original Phase 2 analyses.
 
-- Execution-time targets are produced by a synthetic simulator rather than physical hardware.
-- The scheduling experiment models one DAG at a time and does not include preemption, admission control, or multi-job interference.
-- The 8/16/32-core scalability study changes the model's active-core-count feature; it is not a new hardware simulation.
-- The critical-path indicator is topological rather than compute-cycle weighted.
-- Baseline models were trained with a reduced compute budget.
-- Marginal conformal guarantees rely on exchangeability and may degrade under distribution shift.
+A fresh experimental run requires `requirements.txt` and may overwrite model/result artifacts. **Known implementation limitation:** loading the extracted Phase 1 module during Phase 2 refits training preprocessing and writes configuration/preprocessing files. The current report documents this behavior; a pure load-only inference path has not been implemented or verified in this presentation revision.
 
-For the complete experimental design, result tables, and interpretation, see the [English report](PHASE2_REPORT.md) or the [Persian report](PHASE2_REPORT_FA.md).
+## Repository map
+
+```text
+PHASE2_REPORT.pdf / .md       Current English research report
+README.md                    Reviewer entry point
+report/                      Shared report source, HTML, figures and audit outputs
+data/archives/               Exact dataset archive and SHA-256 manifest
+models/                      Recorded weights, preprocessing and calibration state
+notebooks/                   Original experimental notebooks and outputs
+results/                     Original predictions, tables and plots
+src/                         Original experimental implementation
+scripts/                     Original experiments plus presentation/verification tools
+docs/archive/                Superseded reports, retained for provenance
+```
+
+The current report replaces the archived interpretation. It distinguishes observed simulator results, descriptive input probes and predicted schedule calculations, and records the limitations and proposed follow-up experiments explicitly.
