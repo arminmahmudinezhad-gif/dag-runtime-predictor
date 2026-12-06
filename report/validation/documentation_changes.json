@@ -1,0 +1,8 @@
+{
+  "src/phase2/scheduling.py": {
+    "original_sha256": "bf2f8cea7b61ebac869d5a399f6730d45c1a1292516acc7188db50ca91f9df60",
+    "documented_sha256": "ebcebbbde9c988fd97835090d1f49733f3bfee936e1270ec66fbe29925b7e246",
+    "change": "Module docstring only: HEFT-like append-only assignment and predicted planning metrics.",
+    "executable_AST_unchanged": true
+  }
+}

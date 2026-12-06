@@ -74,7 +74,8 @@ def main():
     facts['timings']={s:{'mean_ms':st.mean(float(r['inference_time_ms']) for r in timings if r['split']==s),
                          'median_ms':st.median(float(r['inference_time_ms']) for r in timings if r['split']==s),
                          'max_ms':max(float(r['inference_time_ms']) for r in timings if r['split']==s)} for s in ['test_id','test_ood']}
-    all_files=[p for folder in ['results','models','src','notebooks'] for p in (ROOT/folder).rglob('*') if p.is_file()]
+    all_files=[p for folder in ['results','models','src','notebooks'] for p in (ROOT/folder).rglob('*')
+               if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc']
     hashes={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(all_files)}
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'source_hashes.json').write_text(json.dumps(hashes,indent=2)+'\n')

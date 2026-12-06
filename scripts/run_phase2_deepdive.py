@@ -86,7 +86,7 @@ def part_b_inference_time_vs_size():
     print(timing.groupby("split")["inference_time_ms"].describe().to_string())
 
     # Training time note: N/A here by design -- the Phase 1 predictor is frozen
-    # and is never retrained per graph size in Phase 2 (see PHASE2_REPORT.md).
+    # and is never retrained per graph size in Phase 2 (see REPORT.md).
 
 
 def part_c_embedding_correlation():

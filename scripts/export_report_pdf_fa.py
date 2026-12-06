@@ -1,5 +1,5 @@
 """
-Render a fully-Persian markdown report (PHASE2_REPORT_FA.md) to PDF with correct
+Render a fully-Persian markdown report (REPORT_FA.md) to PDF with correct
 right-to-left typesetting.
 
 Why this needs its own pipeline (not just export_report_pdf.py with a Persian font):
@@ -41,7 +41,7 @@ are rendered completely unprocessed (pure LTR, monospace, never bidi-reordered)
 since they are literal shell/code syntax -- the source markdown keeps their
 comments in English for exactly this reason.
 
-Usage:  python3 scripts/export_report_pdf_fa.py PHASE2_REPORT_FA.md PHASE2_REPORT_FA.pdf
+Usage:  python3 scripts/export_report_pdf_fa.py REPORT_FA.md REPORT_FA.pdf
 Requires: pip install reportlab markdown beautifulsoup4 arabic-reshaper python-bidi
 macOS-specific: assumes /System/Library/Fonts/GeezaPro.ttc (ships with every macOS
 install; font 0 of the collection has full Arabic-script glyph coverage, unlike

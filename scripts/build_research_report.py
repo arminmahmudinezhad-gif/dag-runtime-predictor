@@ -10,6 +10,9 @@ import pandas as pd
 import markdown
 from bs4 import BeautifulSoup, NavigableString, Tag
 from PIL import Image as PILImage
+from reportlab import rl_config
+# Binary Flate streams avoid ASCII85 expansion without changing image quality.
+rl_config.useA85 = False
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.pagesizes import A4
@@ -126,7 +129,7 @@ def main():
                 md.extend(['**Evidence:** '+', '.join(f'[{p}]({p})' for p in block['paths']), ''])
                 hp.append('<p class="source">Evidence: '+', '.join(f'<a href="../{html.escape(p)}">{html.escape(p)}</a>' for p in block['paths'])+'</p>')
         hp.append('</section>');html_pages.append('\n'.join(hp))
-    (ROOT/'PHASE2_REPORT.md').write_text('\n'.join(md)+'\n')
+    (ROOT/'REPORT.md').write_text('\n'.join(md)+'\n')
     css="""body{margin:0;background:#f1f1f1;color:#20242a;font-family:Georgia,'Times New Roman',serif;font-size:16px;line-height:1.55}.page{box-sizing:border-box;max-width:900px;margin:24px auto;background:white;padding:48px 60px}.eyebrow{font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;color:#59616b}h1{font-size:27px;line-height:1.2;margin:8px 0}.subtitle{color:#59616b;border-bottom:1px solid #d5d9de;padding-bottom:15px}table{border-collapse:collapse;width:100%;font-family:Arial,sans-serif;font-size:12px;margin:18px 0}th,td{text-align:left;padding:9px;vertical-align:top}th{background:#e8ebee;color:#20242a;border-bottom:1px solid #69717c}tr:nth-child(even){background:#f7f8f9}figure{margin:20px 0}img{width:100%;height:auto}figcaption,.source{font-family:Arial,sans-serif;font-size:11px;color:#59616b}.source{overflow-wrap:anywhere}aside{background:#f6f6f6;padding:10px 15px;border-left:2px solid #69717c;margin:14px 0}aside p{margin:0}a{color:#235789}code{font-size:12px;overflow-wrap:anywhere}@media print{body{background:white}.page{margin:0;padding:0;page-break-after:always}figure,table,aside{break-inside:avoid}@page{size:A4;margin:18mm}}"""
     (ROOT/'report/research_report.html').write_text('<!doctype html><html lang="en"><meta charset="utf-8"><title>DAG Runtime Prediction - Real-Time Systems Course Project</title><style>'+css+'</style><body>'+'\n'.join(html_pages)+'</body></html>')
     def decoration(canvas,doc):
@@ -135,7 +138,7 @@ def main():
         canvas.setStrokeColor(colors.HexColor('#dce5ed'));canvas.line(44,40,A4[0]-44,40)
         canvas.drawString(44,27,'Real-Time Systems | Course Project')
         canvas.drawRightString(A4[0]-44,27,str(doc.page));canvas.restoreState()
-    doc=SimpleDocTemplate(str(ROOT/'PHASE2_REPORT.pdf'),pagesize=A4,leftMargin=44,rightMargin=44,topMargin=49,bottomMargin=52,
+    doc=SimpleDocTemplate(str(ROOT/'REPORT.pdf'),pagesize=A4,leftMargin=44,rightMargin=44,topMargin=49,bottomMargin=52,
                           title='Probabilistic runtime prediction for DAGs',author='Armin Mahmudi Nezhad; Aryan Ansari',subject='Real-Time Systems course project, Sharif University of Technology')
     doc.build(story,onFirstPage=decoration,onLaterPages=decoration)
     print(f'Built shared-source PDF, HTML and Markdown: {len(pages)} planned pages.')

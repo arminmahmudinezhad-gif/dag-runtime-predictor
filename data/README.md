@@ -1,4 +1,6 @@
-# Dataset: restore the recorded inputs
+# Synthetic DAG Runtime Dataset
+
+Armin Mahmudi Nezhad designed and constructed the synthetic dataset pipeline using the external [DAGGEN](https://github.com/frs69wq/daggen) task-graph generator. His work covered workload-parameter investigation/calculation, graph/task attributes, hardware and dynamic-state contexts, and simulator-based execution records. The supplied runtime notebook consumes existing graph structures; the original graph-generation driver is not included. The exact source graphs are included in the archive.
 
 The exact dataset is bundled as `archives/dag_runtime_dataset_25k.tar.gz` (approximately 29.8 MB compressed, 148.6 MB uncompressed). It contains 2,412 files: 600 DAGs, node/edge features, simulator parameters, metadata, hardware settings and 25,200 runtime records. `all_records.csv` repeats the records held in the individual split files; it is not additional data.
 

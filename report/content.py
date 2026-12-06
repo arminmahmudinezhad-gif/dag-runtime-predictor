@@ -29,8 +29,42 @@ def build_pages(facts, read):
 
     text(b,'**Course:** Real-Time Systems, Sharif University of Technology.  \n**Project team:** Armin Mahmudi Nezhad; Aryan Ansari.')
 
+    b=page('PROJECT ORGANIZATION','Project Workflow and Contributions','Dataset construction, predictor development and calibration')
+    text(b,'The project consists of a dataset-construction stage followed by two experimental phases. Dataset construction supplies the graphs, node/edge attributes, execution contexts and simulator targets used by both phases.')
+    table(b,['Stage','Main operations','Outputs'],[
+        ['Dataset construction','Generate task graphs with DAGGEN; define workload and hardware parameters; compute synthetic execution records; assign graph-level splits.','600 DAGs, 25,200 records, metadata and simulator configuration.'],
+        ['Phase 1: predictor development','Engineer model inputs; implement the bidirectional attention GNN and late context fusion; train the ordered quantile head; select a validation checkpoint; evaluate test-ID.','Predictor weights, feature contract, preprocessing statistics and initial prediction results.'],
+        ['Phase 2: calibration and evaluation','Reuse the Phase 1 predictor; fit HI/LO corrections on the calibration split; evaluate ID/OOD coverage, baseline runs, input probes, adaptive correction and predicted scheduling feasibility.','Calibration state, comparison tables and diagnostic/scheduling outputs.']],[.21,.49,.30])
+    text(b,'The Phase 1-to-Phase 2 interface consists of the model checkpoint, architecture configuration, feature contract and training-fitted preprocessing statistics. Calibration changes the upper bounds through group-specific corrections; it does not retrain the main predictor. The baseline comparisons involve separate reduced-budget training runs.')
+    text(b,'**Armin Mahmudi Nezhad - dataset construction.** Armin developed the complete synthetic dataset pipeline using the external DAGGEN task-graph generator. This included investigating and calculating workload parameters, designing graph/task attributes and runtime contexts, and constructing the simulator-based execution records. Dataset design was a substantial part of the project: the objective was to produce varied, internally consistent workloads with plausible computation, communication and hardware/load relationships. Similarity to real workloads was a design objective rather than a validated match to a measured real-world dataset.')
+    text(b,'**Armin Mahmudi Nezhad - predictor design and implementation.** Armin designed the complete project-specific neural architecture and feature-engineering strategy: which attributes enter the GNN, which hardware and dynamic-state variables enter after graph encoding, and how the representations are fused for prediction. He implemented the bidirectional, edge-aware attention mechanism and the ordered quantile-output parameterization, using a base prediction and cumulative positive increments to enforce non-crossing.')
+    text(b,'**Aryan Ansari - calibration implementation.** Aryan implemented the calibration code.')
+    text(b,'**External software.** DAGGEN is a third-party synthetic task-graph generator: [frs69wq/daggen](https://github.com/frs69wq/daggen). It supplies graph structures; the project-specific dataset design and execution-time generation pipeline are separate work.')
+    source(b,'notebooks/01_generate_execution_time_dataset_25k.ipynb','notebooks/02_train_gnn_quantile_predictor.ipynb','src/phase2/conformal.py')
+
+    b=page('NOTATION','Notation and Runtime Context','Distinguishing distribution labels, identifiers and dynamic state')
+    table(b,['Term','Meaning in this project'],[
+        ['DAG / GNN','Directed acyclic graph / graph neural network. A DAG describes task dependencies; the GNN encodes node attributes and those dependencies.'],
+        ['ID: in-distribution','Unseen test graphs from the same intended graph-size regime and generation setup as training. Test-ID has 51-487 nodes per graph; training has 51-497. Graph identities do not overlap.'],
+        ['OOD: out-of-distribution','A deliberately shifted test regime. Here the shift is larger graph size: 515-997 nodes per graph. It does not represent every possible application or hardware shift.'],
+        ['i.i.d.','Independent and identically distributed: observations are independent and follow the same probability distribution. This is a statistical assumption, not the meaning of ID. Shared DAGs, target nodes and generation context make an i.i.d. assumption across all execution records inappropriate.'],
+        ['graph_id / sample_id','Identifiers of a graph or an execution record. The suffix id here means identifier, not in-distribution. These identifiers are not predictive model inputs.'],
+        ['Q50 / Q90 / Q95 / Q99','Predicted conditional quantiles at probabilities 0.50 / 0.90 / 0.95 / 0.99. They are quantiles, not four equally spaced quartiles.'],
+        ['HI / LO; DVFS','High/low task criticality; dynamic voltage and frequency scaling. Criticality determines the calibration target; DVFS specifies frequency and voltage.']],[.25,.75])
+    text(b,'**Dynamic state z_t.** The symbol z_t denotes the seven-component execution-context vector below. The subscript t labels the operating context of a record; it does not establish a measured chronological time series. z_t is neither the target runtime nor the learned graph embedding.')
+    table(b,['Component of z_t','Interpretation / raw unit'],[
+        ['cpu_utilization','CPU utilization, unitless fraction'],
+        ['ready_queue_length','Number of tasks in the ready queue'],
+        ['active_core_count','Number of active processor cores'],
+        ['memory_active_tasks','Number of memory-active tasks'],
+        ['bus_utilization','Bus utilization, unitless fraction'],
+        ['thermal_pressure','Unitless simulator thermal-pressure indicator'],
+        ['release_jitter_us','Task-release jitter, microseconds']],[.38,.62])
+    text(b,'The seven components are standardized using training-split statistics and concatenated after graph encoding. The GNN mean without z_t baseline sets the seven standardized z_t components to zero (their training means); it retains graph and hardware/DVFS inputs. It is not a model without all execution context.')
+    source(b,'models/phase1/preprocessing/feature_contract.json','models/phase1/preprocessing/preprocessing_spec.json','src/phase2/baselines.py')
+
     b=page('01 / EXPERIMENTAL DESIGN','Dataset and Experimental Design','A graph-level split with repeated node-context observations')
-    text(b,'The dataset contains **600 DAGs and 25,200 execution records**. Each DAG contributes six distinct target nodes and seven contexts per target. Node selection covers source-like, sink-like, middle, high-degree, communication-heavy and random roles; replacement roles fill overlaps without reusing a target node. This is a designed node sample, not uniform sampling of every node in each graph.')
+    text(b,'Armin constructed the synthetic dataset using DAGGEN task-graph structures and the project-specific runtime-generation pipeline. The dataset contains **600 DAGs and 25,200 execution records**. Each DAG contributes six distinct target nodes and seven contexts per target. Node selection covers source-like, sink-like, middle, high-degree, communication-heavy and random roles; replacement roles fill overlaps without reusing a target node. This is a designed node sample, not uniform sampling of every node in each graph.')
     table(b,['Split','DAGs','Records','Observed nodes / DAG','Use'],[
         ['Train','400','16,800','51-497','Weights and preprocessing'],
         ['Validation','50','2,100','65-498','Checkpoint / learning rate'],
@@ -40,12 +74,29 @@ def build_pages(facts, read):
     text(b,'Graph identifiers are disjoint between splits. All 42 records from a graph remain in that graph\'s split. Task criticality is assigned at DAG level, with 25 HI and 25 LO DAGs in each 50-DAG split. Consequently, those splits contain 1,050 records per criticality group. Records sharing a DAG or target node are dependent; record count must not be interpreted as the number of independent graphs.')
     text(b,'**Target construction.** The simulator sums compute, memory-transfer, incoming-communication and interference contributions, then adds load-dependent Gaussian noise and clips the result to a positive runtime. Core type and DVFS determine processing capacity and bandwidth. A shared latent load variable generates correlated CPU, bus, thermal, memory-pressure and queue-state features. Simulator coefficients and generation seeds are saved with the dataset.')
     text(b,'**Model inputs.** Node features describe compute cycles, memory and incoming bytes, degree, operation type, criticality and forward/reverse topological levels. Edge features supply transferred bytes. The execution context includes core type, frequency, voltage and seven dynamic-state features. Simulator-only parameters, audit terms, target-selection identifiers and task deadlines are excluded from the model feature contract.')
-    note(b,'The supplied archive contains the exact existing DAGs and runtime records. The runtime-generation notebook consumes those graphs; it does not recreate the original graph-generation process. Restore the archive to inspect or reuse the recorded experiment.')
+    note(b,'DAGGEN supplies the source task-graph structures (https://github.com/frs69wq/daggen). The supplied archive contains the exact DAGs and runtime records used by the experiments. The runtime-generation notebook consumes those graphs; it does not recreate the original graph-generation process. Restore the archive to inspect or reuse the recorded experiment.')
     source(b,'notebooks/01_generate_execution_time_dataset_25k.ipynb','models/phase1/preprocessing/feature_contract.json','data/archives/dataset_manifest.json')
 
+    b=page('FEATURE DESIGN','Feature Engineering and Quantile Outputs','Graph structure is encoded before hardware and runtime context are fused')
+    table(b,['Model path','Exact input fields','Role'],[
+        ['GNN: node workload','compute_cycles; memory_bytes; input_size_bytes','Compute demand, memory footprint and aggregate incoming payload.'],
+        ['GNN: node topology','in_degree; out_degree; topo_level; reverse_topo_level','Dependency counts and forward/reverse topological position.'],
+        ['GNN: node categories','operation_type; criticality','Task operation class and HI/LO criticality.'],
+        ['GNN: edge attribute','data_bytes','Payload transferred along a dependency edge.'],
+        ['Late fusion: hardware','core_type; frequency_ghz; voltage_v','Processor category and DVFS operating point.'],
+        ['Late fusion: dynamic state','z_t: the seven components defined in the notation section','System-load and operating-context information.']],[.24,.43,.33])
+    text(b,'The feature contract therefore contains **9 node fields, 1 edge field and 10 context fields**. The ten context fields comprise one categorical core type, two numerical DVFS variables and seven numerical z_t components. Armin selected this split so the graph encoder captures task/dependency structure while hardware and instantaneous runtime context condition the final prediction through late fusion.')
+    text(b,'**Preprocessing.** Compute cycles, memory bytes, incoming bytes and edge data bytes use log1p followed by training-fitted standardization. Degree and topological fields, DVFS variables and z_t components are standardized. Node categories use fixed integer vocabularies; core type has a learned embedding in the fusion path. The target y_exec_us is standardized for training and transformed back to microseconds for evaluation. IDs, task deadlines and simulator-only latent/audit fields are excluded from the predictive feature contract.')
+    note(b,'**Data flow:** node and edge features -> bidirectional attention GNN -> target-node embedding h_v. Then concat(h_v, core-type embedding, frequency, voltage, z_t) -> fusion MLP -> ordered quantile head.')
+    text(b,'**Ordered output design.** Armin implemented a head in which the first raw output predicts the standardized Q50 base. The other raw outputs determine positive increments, accumulated between successive quantiles:')
+    table(b,['Output','Construction in standardized target space'],[
+        ['Q50','base'],['Q90','Q50 + softplus(a_90)'],['Q95','Q90 + softplus(a_95)'],['Q99','Q95 + softplus(a_99)']],[.16,.84])
+    text(b,'Positive increments guarantee Q50 <= Q90 <= Q95 <= Q99 without a separate crossing penalty. Pinball loss still learns the quantile levels; ordering alone does not guarantee calibration.')
+    source(b,'models/phase1/preprocessing/feature_contract.json','models/phase1/preprocessing/preprocessing_spec.json','src/_extracted_phase1.py')
+
     b=page('02 / MODEL AND TRAINING','Model Architecture and Training','Architecture and training settings from the saved configuration')
-    text(b,'A node encoder feeds three bidirectional, edge-aware attention layers. The target node\'s embedding is fused with a core-type embedding and numerical execution context. Four ordered outputs predict Q50, Q90, Q95 and Q99. Positive softplus increments enforce their order: Q50 <= Q90 <= Q95 <= Q99. Zero quantile crossing follows from this construction and is not evidence that the quantiles are calibrated.')
-    text(b,'The training objective is mean pinball loss over the four quantiles. For residual u = y - q and quantile level t, the per-record loss is max(t*u, (t-1)*u). Targets are standardized using training statistics. The Q50 head serves as a median point prediction; empirical coverage is the fraction of targets at or below each predicted quantile.')
+    text(b,'A node encoder feeds three bidirectional, edge-aware attention layers. The target node\'s embedding is fused with a core-type embedding and numerical execution context. The ordered head predicts Q50, Q90, Q95 and Q99 using the base-and-increment design described in the feature section. Positive softplus increments enforce their order: Q50 <= Q90 <= Q95 <= Q99. Zero quantile crossing follows from this construction and is not evidence that the quantiles are calibrated.')
+    text(b,'The training objective is mean pinball loss over the four quantiles; no separate crossing penalty is required. For residual u = y - q and quantile level t, the per-record loss is max(t*u, (t-1)*u). Targets are standardized using training statistics. The Q50 head serves as a median point prediction; empirical coverage is the fraction of targets at or below each predicted quantile.')
     table(b,['Configuration','Recorded value','Configuration','Recorded value'],[
         ['GNN layers / hidden size','3 / 128','Dropout','0.10'],
         ['Attention / head hidden size','64 / 128','Initial learning rate','0.001'],
@@ -173,7 +224,7 @@ def build_pages(facts, read):
     text(b,'The project repository includes model checkpoints, experimental notebooks, prediction tables, figures and the dataset. The following artifacts support inspection of the experiments and reproduction of the reported summaries.')
     table(b,['Artifact','Location / purpose'],[
         ['Project overview','README.md'],
-        ['Course report','PHASE2_REPORT.md / PHASE2_REPORT.pdf'],
+        ['Course report','REPORT.md / REPORT.pdf'],
         ['Readable browser version','report/research_report.html'],
         ['Report figures','report/figures/ (PNG and vector PDF)'],
         ['Dataset restoration','python scripts/prepare_data.py'],
@@ -184,6 +235,8 @@ def build_pages(facts, read):
         ['Archived documents','docs/archive/']],[.34,.66])
     text(b,'**Data access and numerical verification.** Tables and figures are already included. Dataset restoration only decompresses and verifies files. The audit recalculates summary arithmetic from saved outputs and checks agreement with stored tables; it does not run models or regenerate experimental results. Small floating-point/CSV rounding differences are allowed, far below the displayed precision.')
     text(b,'**Document generation.** Install requirements-report.txt, then run `python scripts/build_report_figures.py` and `python scripts/build_research_report.py`. These commands use existing results only. The PDF, HTML and Markdown share one editorial source in `report/content.py`. Dataset restoration and the numerical audit use only the Python standard library.')
-    text(b,'**Implementation notes.** The training and Phase 2 scripts include the preprocessing import side effects described in Section 12. The adaptive-calibration output filenames use `sliding_window`, while the implemented method uses an expanding history. Report figures are stored in `report/figures/`; notebook outputs and additional diagnostics are available under `notebooks/` and `results/`.')
+    text(b,'**Implementation notes.** The training and Phase 2 scripts include the preprocessing import side effects described in the discussion section. The adaptive-calibration output filenames use `sliding_window`, while the implemented method uses an expanding history. Report figures are stored in `report/figures/`; notebook outputs and additional diagnostics are available under `notebooks/` and `results/`.')
     note(b,'Project repository: https://github.com/arminmahmudinezhad-gif/dag-runtime-predictor')
+    for idx,p in enumerate(pages):
+        if idx:p['section']=f'{idx:02d} / {p["title"].upper()}'
     return pages

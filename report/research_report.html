@@ -42,8 +42,124 @@
 <p><strong>Course:</strong> Real-Time Systems, Sharif University of Technology.<br />
 <strong>Project team:</strong> Armin Mahmudi Nezhad; Aryan Ansari.</p>
 </section>
-<section class="page"><div class="eyebrow">01 / EXPERIMENTAL DESIGN</div><h1>Dataset and Experimental Design</h1><p class="subtitle">A graph-level split with repeated node-context observations</p>
-<p>The dataset contains <strong>600 DAGs and 25,200 execution records</strong>. Each DAG contributes six distinct target nodes and seven contexts per target. Node selection covers source-like, sink-like, middle, high-degree, communication-heavy and random roles; replacement roles fill overlaps without reusing a target node. This is a designed node sample, not uniform sampling of every node in each graph.</p>
+<section class="page"><div class="eyebrow">01 / PROJECT WORKFLOW AND CONTRIBUTIONS</div><h1>Project Workflow and Contributions</h1><p class="subtitle">Dataset construction, predictor development and calibration</p>
+<p>The project consists of a dataset-construction stage followed by two experimental phases. Dataset construction supplies the graphs, node/edge attributes, execution contexts and simulator targets used by both phases.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Main operations</th>
+<th>Outputs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dataset construction</td>
+<td>Generate task graphs with DAGGEN; define workload and hardware parameters; compute synthetic execution records; assign graph-level splits.</td>
+<td>600 DAGs, 25,200 records, metadata and simulator configuration.</td>
+</tr>
+<tr>
+<td>Phase 1: predictor development</td>
+<td>Engineer model inputs; implement the bidirectional attention GNN and late context fusion; train the ordered quantile head; select a validation checkpoint; evaluate test-ID.</td>
+<td>Predictor weights, feature contract, preprocessing statistics and initial prediction results.</td>
+</tr>
+<tr>
+<td>Phase 2: calibration and evaluation</td>
+<td>Reuse the Phase 1 predictor; fit HI/LO corrections on the calibration split; evaluate ID/OOD coverage, baseline runs, input probes, adaptive correction and predicted scheduling feasibility.</td>
+<td>Calibration state, comparison tables and diagnostic/scheduling outputs.</td>
+</tr>
+</tbody>
+</table>
+<p>The Phase 1-to-Phase 2 interface consists of the model checkpoint, architecture configuration, feature contract and training-fitted preprocessing statistics. Calibration changes the upper bounds through group-specific corrections; it does not retrain the main predictor. The baseline comparisons involve separate reduced-budget training runs.</p>
+<p><strong>Armin Mahmudi Nezhad - dataset construction.</strong> Armin developed the complete synthetic dataset pipeline using the external DAGGEN task-graph generator. This included investigating and calculating workload parameters, designing graph/task attributes and runtime contexts, and constructing the simulator-based execution records. Dataset design was a substantial part of the project: the objective was to produce varied, internally consistent workloads with plausible computation, communication and hardware/load relationships. Similarity to real workloads was a design objective rather than a validated match to a measured real-world dataset.</p>
+<p><strong>Armin Mahmudi Nezhad - predictor design and implementation.</strong> Armin designed the complete project-specific neural architecture and feature-engineering strategy: which attributes enter the GNN, which hardware and dynamic-state variables enter after graph encoding, and how the representations are fused for prediction. He implemented the bidirectional, edge-aware attention mechanism and the ordered quantile-output parameterization, using a base prediction and cumulative positive increments to enforce non-crossing.</p>
+<p><strong>Aryan Ansari - calibration implementation.</strong> Aryan implemented the calibration code.</p>
+<p><strong>External software.</strong> DAGGEN is a third-party synthetic task-graph generator: <a href="https://github.com/frs69wq/daggen">frs69wq/daggen</a>. It supplies graph structures; the project-specific dataset design and execution-time generation pipeline are separate work.</p>
+<p class="source">Evidence: <a href="../notebooks/01_generate_execution_time_dataset_25k.ipynb">notebooks/01_generate_execution_time_dataset_25k.ipynb</a>, <a href="../notebooks/02_train_gnn_quantile_predictor.ipynb">notebooks/02_train_gnn_quantile_predictor.ipynb</a>, <a href="../src/phase2/conformal.py">src/phase2/conformal.py</a></p>
+</section>
+<section class="page"><div class="eyebrow">02 / NOTATION AND RUNTIME CONTEXT</div><h1>Notation and Runtime Context</h1><p class="subtitle">Distinguishing distribution labels, identifiers and dynamic state</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning in this project</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DAG / GNN</td>
+<td>Directed acyclic graph / graph neural network. A DAG describes task dependencies; the GNN encodes node attributes and those dependencies.</td>
+</tr>
+<tr>
+<td>ID: in-distribution</td>
+<td>Unseen test graphs from the same intended graph-size regime and generation setup as training. Test-ID has 51-487 nodes per graph; training has 51-497. Graph identities do not overlap.</td>
+</tr>
+<tr>
+<td>OOD: out-of-distribution</td>
+<td>A deliberately shifted test regime. Here the shift is larger graph size: 515-997 nodes per graph. It does not represent every possible application or hardware shift.</td>
+</tr>
+<tr>
+<td>i.i.d.</td>
+<td>Independent and identically distributed: observations are independent and follow the same probability distribution. This is a statistical assumption, not the meaning of ID. Shared DAGs, target nodes and generation context make an i.i.d. assumption across all execution records inappropriate.</td>
+</tr>
+<tr>
+<td>graph_id / sample_id</td>
+<td>Identifiers of a graph or an execution record. The suffix id here means identifier, not in-distribution. These identifiers are not predictive model inputs.</td>
+</tr>
+<tr>
+<td>Q50 / Q90 / Q95 / Q99</td>
+<td>Predicted conditional quantiles at probabilities 0.50 / 0.90 / 0.95 / 0.99. They are quantiles, not four equally spaced quartiles.</td>
+</tr>
+<tr>
+<td>HI / LO; DVFS</td>
+<td>High/low task criticality; dynamic voltage and frequency scaling. Criticality determines the calibration target; DVFS specifies frequency and voltage.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dynamic state z_t.</strong> The symbol z_t denotes the seven-component execution-context vector below. The subscript t labels the operating context of a record; it does not establish a measured chronological time series. z_t is neither the target runtime nor the learned graph embedding.</p>
+<table>
+<thead>
+<tr>
+<th>Component of z_t</th>
+<th>Interpretation / raw unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cpu_utilization</td>
+<td>CPU utilization, unitless fraction</td>
+</tr>
+<tr>
+<td>ready_queue_length</td>
+<td>Number of tasks in the ready queue</td>
+</tr>
+<tr>
+<td>active_core_count</td>
+<td>Number of active processor cores</td>
+</tr>
+<tr>
+<td>memory_active_tasks</td>
+<td>Number of memory-active tasks</td>
+</tr>
+<tr>
+<td>bus_utilization</td>
+<td>Bus utilization, unitless fraction</td>
+</tr>
+<tr>
+<td>thermal_pressure</td>
+<td>Unitless simulator thermal-pressure indicator</td>
+</tr>
+<tr>
+<td>release_jitter_us</td>
+<td>Task-release jitter, microseconds</td>
+</tr>
+</tbody>
+</table>
+<p>The seven components are standardized using training-split statistics and concatenated after graph encoding. The GNN mean without z_t baseline sets the seven standardized z_t components to zero (their training means); it retains graph and hardware/DVFS inputs. It is not a model without all execution context.</p>
+<p class="source">Evidence: <a href="../models/phase1/preprocessing/feature_contract.json">models/phase1/preprocessing/feature_contract.json</a>, <a href="../models/phase1/preprocessing/preprocessing_spec.json">models/phase1/preprocessing/preprocessing_spec.json</a>, <a href="../src/phase2/baselines.py">src/phase2/baselines.py</a></p>
+</section>
+<section class="page"><div class="eyebrow">03 / DATASET AND EXPERIMENTAL DESIGN</div><h1>Dataset and Experimental Design</h1><p class="subtitle">A graph-level split with repeated node-context observations</p>
+<p>Armin constructed the synthetic dataset using DAGGEN task-graph structures and the project-specific runtime-generation pipeline. The dataset contains <strong>600 DAGs and 25,200 execution records</strong>. Each DAG contributes six distinct target nodes and seven contexts per target. Node selection covers source-like, sink-like, middle, high-degree, communication-heavy and random roles; replacement roles fill overlaps without reusing a target node. This is a designed node sample, not uniform sampling of every node in each graph.</p>
 <table>
 <thead>
 <tr>
@@ -95,12 +211,87 @@
 <p>Graph identifiers are disjoint between splits. All 42 records from a graph remain in that graph's split. Task criticality is assigned at DAG level, with 25 HI and 25 LO DAGs in each 50-DAG split. Consequently, those splits contain 1,050 records per criticality group. Records sharing a DAG or target node are dependent; record count must not be interpreted as the number of independent graphs.</p>
 <p><strong>Target construction.</strong> The simulator sums compute, memory-transfer, incoming-communication and interference contributions, then adds load-dependent Gaussian noise and clips the result to a positive runtime. Core type and DVFS determine processing capacity and bandwidth. A shared latent load variable generates correlated CPU, bus, thermal, memory-pressure and queue-state features. Simulator coefficients and generation seeds are saved with the dataset.</p>
 <p><strong>Model inputs.</strong> Node features describe compute cycles, memory and incoming bytes, degree, operation type, criticality and forward/reverse topological levels. Edge features supply transferred bytes. The execution context includes core type, frequency, voltage and seven dynamic-state features. Simulator-only parameters, audit terms, target-selection identifiers and task deadlines are excluded from the model feature contract.</p>
-<aside><p>The supplied archive contains the exact existing DAGs and runtime records. The runtime-generation notebook consumes those graphs; it does not recreate the original graph-generation process. Restore the archive to inspect or reuse the recorded experiment.</p></aside>
+<aside><p>DAGGEN supplies the source task-graph structures (https://github.com/frs69wq/daggen). The supplied archive contains the exact DAGs and runtime records used by the experiments. The runtime-generation notebook consumes those graphs; it does not recreate the original graph-generation process. Restore the archive to inspect or reuse the recorded experiment.</p></aside>
 <p class="source">Evidence: <a href="../notebooks/01_generate_execution_time_dataset_25k.ipynb">notebooks/01_generate_execution_time_dataset_25k.ipynb</a>, <a href="../models/phase1/preprocessing/feature_contract.json">models/phase1/preprocessing/feature_contract.json</a>, <a href="../data/archives/dataset_manifest.json">data/archives/dataset_manifest.json</a></p>
 </section>
-<section class="page"><div class="eyebrow">02 / MODEL AND TRAINING</div><h1>Model Architecture and Training</h1><p class="subtitle">Architecture and training settings from the saved configuration</p>
-<p>A node encoder feeds three bidirectional, edge-aware attention layers. The target node's embedding is fused with a core-type embedding and numerical execution context. Four ordered outputs predict Q50, Q90, Q95 and Q99. Positive softplus increments enforce their order: Q50 &lt;= Q90 &lt;= Q95 &lt;= Q99. Zero quantile crossing follows from this construction and is not evidence that the quantiles are calibrated.</p>
-<p>The training objective is mean pinball loss over the four quantiles. For residual u = y - q and quantile level t, the per-record loss is max(t<em>u, (t-1)</em>u). Targets are standardized using training statistics. The Q50 head serves as a median point prediction; empirical coverage is the fraction of targets at or below each predicted quantile.</p>
+<section class="page"><div class="eyebrow">04 / FEATURE ENGINEERING AND QUANTILE OUTPUTS</div><h1>Feature Engineering and Quantile Outputs</h1><p class="subtitle">Graph structure is encoded before hardware and runtime context are fused</p>
+<table>
+<thead>
+<tr>
+<th>Model path</th>
+<th>Exact input fields</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GNN: node workload</td>
+<td>compute_cycles; memory_bytes; input_size_bytes</td>
+<td>Compute demand, memory footprint and aggregate incoming payload.</td>
+</tr>
+<tr>
+<td>GNN: node topology</td>
+<td>in_degree; out_degree; topo_level; reverse_topo_level</td>
+<td>Dependency counts and forward/reverse topological position.</td>
+</tr>
+<tr>
+<td>GNN: node categories</td>
+<td>operation_type; criticality</td>
+<td>Task operation class and HI/LO criticality.</td>
+</tr>
+<tr>
+<td>GNN: edge attribute</td>
+<td>data_bytes</td>
+<td>Payload transferred along a dependency edge.</td>
+</tr>
+<tr>
+<td>Late fusion: hardware</td>
+<td>core_type; frequency_ghz; voltage_v</td>
+<td>Processor category and DVFS operating point.</td>
+</tr>
+<tr>
+<td>Late fusion: dynamic state</td>
+<td>z_t: the seven components defined in the notation section</td>
+<td>System-load and operating-context information.</td>
+</tr>
+</tbody>
+</table>
+<p>The feature contract therefore contains <strong>9 node fields, 1 edge field and 10 context fields</strong>. The ten context fields comprise one categorical core type, two numerical DVFS variables and seven numerical z_t components. Armin selected this split so the graph encoder captures task/dependency structure while hardware and instantaneous runtime context condition the final prediction through late fusion.</p>
+<p><strong>Preprocessing.</strong> Compute cycles, memory bytes, incoming bytes and edge data bytes use log1p followed by training-fitted standardization. Degree and topological fields, DVFS variables and z_t components are standardized. Node categories use fixed integer vocabularies; core type has a learned embedding in the fusion path. The target y_exec_us is standardized for training and transformed back to microseconds for evaluation. IDs, task deadlines and simulator-only latent/audit fields are excluded from the predictive feature contract.</p>
+<aside><p><strong>Data flow:</strong> node and edge features -&gt; bidirectional attention GNN -&gt; target-node embedding h_v. Then concat(h_v, core-type embedding, frequency, voltage, z_t) -&gt; fusion MLP -&gt; ordered quantile head.</p></aside>
+<p><strong>Ordered output design.</strong> Armin implemented a head in which the first raw output predicts the standardized Q50 base. The other raw outputs determine positive increments, accumulated between successive quantiles:</p>
+<table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Construction in standardized target space</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q50</td>
+<td>base</td>
+</tr>
+<tr>
+<td>Q90</td>
+<td>Q50 + softplus(a_90)</td>
+</tr>
+<tr>
+<td>Q95</td>
+<td>Q90 + softplus(a_95)</td>
+</tr>
+<tr>
+<td>Q99</td>
+<td>Q95 + softplus(a_99)</td>
+</tr>
+</tbody>
+</table>
+<p>Positive increments guarantee Q50 &lt;= Q90 &lt;= Q95 &lt;= Q99 without a separate crossing penalty. Pinball loss still learns the quantile levels; ordering alone does not guarantee calibration.</p>
+<p class="source">Evidence: <a href="../models/phase1/preprocessing/feature_contract.json">models/phase1/preprocessing/feature_contract.json</a>, <a href="../models/phase1/preprocessing/preprocessing_spec.json">models/phase1/preprocessing/preprocessing_spec.json</a>, <a href="../src/_extracted_phase1.py">src/_extracted_phase1.py</a></p>
+</section>
+<section class="page"><div class="eyebrow">05 / MODEL ARCHITECTURE AND TRAINING</div><h1>Model Architecture and Training</h1><p class="subtitle">Architecture and training settings from the saved configuration</p>
+<p>A node encoder feeds three bidirectional, edge-aware attention layers. The target node's embedding is fused with a core-type embedding and numerical execution context. The ordered head predicts Q50, Q90, Q95 and Q99 using the base-and-increment design described in the feature section. Positive softplus increments enforce their order: Q50 &lt;= Q90 &lt;= Q95 &lt;= Q99. Zero quantile crossing follows from this construction and is not evidence that the quantiles are calibrated.</p>
+<p>The training objective is mean pinball loss over the four quantiles; no separate crossing penalty is required. For residual u = y - q and quantile level t, the per-record loss is max(t<em>u, (t-1)</em>u). Targets are standardized using training statistics. The Q50 head serves as a median point prediction; empirical coverage is the fraction of targets at or below each predicted quantile.</p>
 <table>
 <thead>
 <tr>
@@ -141,7 +332,7 @@
 <p>Training and validation losses generally decrease and then stabilize. Their late-epoch proximity is consistent with convergence in this run, but does not establish robustness across seeds. The saved training log reports an NVIDIA RTX 3050 Ti Laptop GPU. Training loss is measured during optimization, while validation uses evaluation mode, so their levels need not match exactly.</p>
 <p class="source">Evidence: <a href="../models/phase1/config/phase1_config.json">models/phase1/config/phase1_config.json</a>, <a href="../results/phase1/history/training_history.csv">results/phase1/history/training_history.csv</a>, <a href="../notebooks/02_train_gnn_quantile_predictor.ipynb">notebooks/02_train_gnn_quantile_predictor.ipynb</a></p>
 </section>
-<section class="page"><div class="eyebrow">03 / PRIMARY RESULTS</div><h1>Prediction Accuracy</h1><p class="subtitle">Same saved predictor, two graph-size regimes</p>
+<section class="page"><div class="eyebrow">06 / PREDICTION ACCURACY</div><h1>Prediction Accuracy</h1><p class="subtitle">Same saved predictor, two graph-size regimes</p>
 <table>
 <thead>
 <tr>
@@ -184,7 +375,7 @@
 <aside><p>Numerical checks reproduce these metrics from stored predictions. The checks do not reload the model checkpoint. No repeated-seed experiment or graph-level confidence interval is available, so differences are reported descriptively.</p></aside>
 <p class="source">Evidence: <a href="../results/phase2/calibration/calibrated_test_id.csv">results/phase2/calibration/calibrated_test_id.csv</a>, <a href="../results/phase2/calibration/calibrated_test_ood.csv">results/phase2/calibration/calibrated_test_ood.csv</a>, <a href="../report/validation/verified_metrics.json">report/validation/verified_metrics.json</a></p>
 </section>
-<section class="page"><div class="eyebrow">04 / QUANTILE DIAGNOSTICS</div><h1>Quantile Coverage</h1><p class="subtitle">High coverage alone is not accurate quantile estimation</p>
+<section class="page"><div class="eyebrow">07 / QUANTILE COVERAGE</div><h1>Quantile Coverage</h1><p class="subtitle">High coverage alone is not accurate quantile estimation</p>
 <table>
 <thead>
 <tr>
@@ -227,7 +418,7 @@
 <p>Quantile values are ordered on every saved ID and OOD record. The original violin plots summarize the distribution of predicted quantile values across different observations; their width is not the conditional uncertainty of one fixed input. Likewise, similar boxplots of targets and Q50 predictions alone do not establish paired prediction accuracy; Figure 2 provides that comparison.</p>
 <p class="source">Evidence: <a href="../results/phase2/plots/reliability_data.csv">results/phase2/plots/reliability_data.csv</a>, <a href="../results/phase2/ood/test_id_vs_test_ood_global_metrics.csv">results/phase2/ood/test_id_vs_test_ood_global_metrics.csv</a>, <a href="../results/phase1/metrics/test_id_grouped_operation_type.csv">results/phase1/metrics/test_id_grouped_operation_type.csv</a></p>
 </section>
-<section class="page"><div class="eyebrow">05 / POST-HOC CALIBRATION</div><h1>Criticality-Specific Calibration</h1><p class="subtitle">A fixed positive correction improves HI coverage under shift</p>
+<section class="page"><div class="eyebrow">08 / CRITICALITY-SPECIFIC CALIBRATION</div><h1>Criticality-Specific Calibration</h1><p class="subtitle">A fixed positive correction improves HI coverage under shift</p>
 <p>For each criticality group h, the implementation computes calibration residual scores s = max(0, y - Q95). It selects an upper order statistic and adds the resulting constant q_conf(h) to Q95. Target miscoverage is 0.01 for HI and 0.05 for LO. With 1,050 calibration records per group, the selected ranks are 1,041 and 999. Model weights are not updated by this post-processing step.</p>
 <table>
 <thead>
@@ -262,7 +453,7 @@
 <aside><p>A standard split-conformal interpretation requires appropriate exchangeability. Repeated, role-selected records within DAGs and OOD shift complicate that assumption. This report therefore treats coverage as empirical evidence, not an established finite-sample safety guarantee. Record-level marginal coverage also does not imply simultaneous coverage of every node or deadline in a DAG.</p></aside>
 <p class="source">Evidence: <a href="../models/phase2/calibration/conformal_state.json">models/phase2/calibration/conformal_state.json</a>, <a href="../results/phase2/calibration/coverage_by_criticality.csv">results/phase2/calibration/coverage_by_criticality.csv</a>, <a href="../src/phase2/conformal.py">src/phase2/conformal.py</a></p>
 </section>
-<section class="page"><div class="eyebrow">06 / SUBGROUP ANALYSIS</div><h1>Subgroup Analysis</h1><p class="subtitle">Graph size, hardware condition and selected node role</p>
+<section class="page"><div class="eyebrow">09 / SUBGROUP ANALYSIS</div><h1>Subgroup Analysis</h1><p class="subtitle">Graph size, hardware condition and selected node role</p>
 <figure><img src="figures/05_subgroups.png" alt="Figure 5. Q50 MAE by graph size and DVFS level. Size bins are ordered numerically; the dashed boundary separates ID and OOD sizes. Each ID bin contains 420 records (10 DAGs); OOD bins contain 882 and 1,218 records (21 and 29 DAGs). DVFS results use OOD records only."><figcaption>Figure 5. Q50 MAE by graph size and DVFS level. Size bins are ordered numerically; the dashed boundary separates ID and OOD sizes. Each ID bin contains 420 records (10 DAGs); OOD bins contain 882 and 1,218 records (21 and 29 DAGs). DVFS results use OOD records only.</figcaption></figure>
 <table>
 <thead>
@@ -311,7 +502,7 @@
 <p>The stored critical-path analysis uses a longest-hop topological proxy, not a compute-weighted critical path. Its subgroup comparisons are descriptive. No subgroup significance tests or graph-cluster uncertainty estimates were performed.</p>
 <p class="source">Evidence: <a href="../results/phase2/ood/accuracy_vs_graph_size.csv">results/phase2/ood/accuracy_vs_graph_size.csv</a>, <a href="../results/phase2/ood/grouped_ood_metrics_by_dvfs_level.csv">results/phase2/ood/grouped_ood_metrics_by_dvfs_level.csv</a>, <a href="../results/phase2/ood/communication_role_accuracy.csv">results/phase2/ood/communication_role_accuracy.csv</a></p>
 </section>
-<section class="page"><div class="eyebrow">07 / BASELINE COMPARISON</div><h1>Baseline Comparison</h1><p class="subtitle">An exploratory comparison of runs with different budgets</p>
+<section class="page"><div class="eyebrow">10 / BASELINE COMPARISON</div><h1>Baseline Comparison</h1><p class="subtitle">An exploratory comparison of runs with different budgets</p>
 <table>
 <thead>
 <tr>
@@ -354,7 +545,7 @@
 <aside><p>A stronger ablation would match training data, optimization budget and model selection; compare quantile and mean objectives on the same backbone; and repeat runs with multiple seeds. Matched-budget, repeated-seed experiments are outside the scope of this project.</p></aside>
 <p class="source">Evidence: <a href="../results/phase2/baselines/model_comparison.csv">results/phase2/baselines/model_comparison.csv</a>, <a href="../scripts/run_phase2_baselines.py">scripts/run_phase2_baselines.py</a>, <a href="../src/phase2/baselines.py">src/phase2/baselines.py</a></p>
 </section>
-<section class="page"><div class="eyebrow">08 / STRESS ANALYSIS</div><h1>Stress Tests and Input Sensitivity</h1><p class="subtitle">Counterfactual inputs do not supply counterfactual ground truth</p>
+<section class="page"><div class="eyebrow">11 / STRESS TESTS AND INPUT SENSITIVITY</div><h1>Stress Tests and Input Sensitivity</h1><p class="subtitle">Counterfactual inputs do not supply counterfactual ground truth</p>
 <table>
 <thead>
 <tr>
@@ -385,7 +576,7 @@
 <p>The overload probe sets memory_active_tasks=10, bus_utilization=1.4, thermal_pressure=1.3 and release_jitter_us=900. Mean calibrated cost increases from 292.93 to 532.71 ms (+81.86%). The values exceed training ranges and are a numerical sensitivity probe; they do not establish correct predictions or maintained coverage in a realizable overload scenario.</p>
 <p class="source">Evidence: <a href="../results/phase2/drift/tail_load_stress_accuracy.csv">results/phase2/drift/tail_load_stress_accuracy.csv</a>, <a href="../results/phase2/scalability/core_scalability_summary.csv">results/phase2/scalability/core_scalability_summary.csv</a>, <a href="../results/phase2/drift/synthetic_overload_comparison.csv">results/phase2/drift/synthetic_overload_comparison.csv</a></p>
 </section>
-<section class="page"><div class="eyebrow">09 / ADAPTIVE CALIBRATION</div><h1>Adaptive Calibration</h1><p class="subtitle">A retrospective sequence ordered by graph identifier</p>
+<section class="page"><div class="eyebrow">12 / ADAPTIVE CALIBRATION</div><h1>Adaptive Calibration</h1><p class="subtitle">A retrospective sequence ordered by graph identifier</p>
 <p>The adaptive routine sorts OOD graphs by identifier within each criticality group and processes blocks of five DAGs. Before each block, it computes a correction using residuals from <strong>all earlier blocks</strong>. It starts with zero correction when no prior residuals are available. No future block contributes to its current bound.</p>
 <aside><p>The implementation is an expanding-history method, not a fixed-length sliding window. Historical filenames retain "sliding_window" for traceability. The graph-ID order is artificial and does not establish a measured temporal-drift process.</p></aside>
 <table>
@@ -420,7 +611,7 @@
 <p>Interpretation should account for access to revealed labels, the zero-correction first block and dependence within DAGs. A temporal evaluation with label delays, alternative orders and repeated streams would be needed before making operational claims.</p>
 <p class="source">Evidence: <a href="../src/phase2/drift.py">src/phase2/drift.py</a>, <a href="../scripts/run_phase2_drift.py">scripts/run_phase2_drift.py</a>, <a href="../results/phase2/drift/static_vs_sliding_window_calibration.csv">results/phase2/drift/static_vs_sliding_window_calibration.csv</a></p>
 </section>
-<section class="page"><div class="eyebrow">10 / SCHEDULING-COST ANALYSIS</div><h1>Scheduling Analysis</h1><p class="subtitle">No independent runtime replay is present in this experiment</p>
+<section class="page"><div class="eyebrow">13 / SCHEDULING ANALYSIS</div><h1>Scheduling Analysis</h1><p class="subtitle">No independent runtime replay is present in this experiment</p>
 <p>Each of 50 ID DAGs is planned separately on four processors (two big, two little). The predictor supplies every node/core pair at the highest DVFS level and a representative mean context. The same chosen estimates are used to construct the schedule and calculate finish times. Consequently, all deadline misses and tardiness values below are <strong>predicted planning outcomes</strong>.</p>
 <table>
 <thead>
@@ -475,7 +666,7 @@
 <p>Similar predicted outcomes do not establish that core count is the limiting cause. A missed deadline in one heuristic plan does not prove that no feasible plan exists. Likewise, node-level quantile or conformal bounds do not automatically provide a DAG-level deadline guarantee. Independent execution replay is needed to evaluate actual deadline-miss performance.</p>
 <p class="source">Evidence: <a href="../src/phase2/scheduling.py">src/phase2/scheduling.py</a>, <a href="../scripts/run_phase2_scheduling.py">scripts/run_phase2_scheduling.py</a>, <a href="../results/phase2/scheduling/realtime_metrics.csv">results/phase2/scheduling/realtime_metrics.csv</a></p>
 </section>
-<section class="page"><div class="eyebrow">11 / ADDITIONAL DIAGNOSTICS</div><h1>Additional Diagnostics</h1><p class="subtitle">Saved measurements that help explain the experiment</p>
+<section class="page"><div class="eyebrow">14 / ADDITIONAL DIAGNOSTICS</div><h1>Additional Diagnostics</h1><p class="subtitle">Saved measurements that help explain the experiment</p>
 <p><strong>Inference timing.</strong> The stored CPU timing CSV records one graph-level forward evaluation per graph. Times depend on graph structure and the original execution environment. They are descriptive forward-pass timings rather than a worst-case execution-time benchmark.</p>
 <table>
 <thead>
@@ -507,7 +698,7 @@
 <p><strong>Energy.</strong> No energy measurements or energy-optimized schedules are reported. Runtime and DVFS observations alone do not quantify an energy saving.</p>
 <p class="source">Evidence: <a href="../results/phase2/ood/inference_time_vs_graph_size.csv">results/phase2/ood/inference_time_vs_graph_size.csv</a>, <a href="../results/phase2/calibration/calibration_sensitivity_sweep.csv">results/phase2/calibration/calibration_sensitivity_sweep.csv</a>, <a href="../results/phase2/ood/mixed_criticality_mode_switch.csv">results/phase2/ood/mixed_criticality_mode_switch.csv</a>, <a href="../results/phase2/ood/embedding_error_correlation_test_ood.csv">results/phase2/ood/embedding_error_correlation_test_ood.csv</a></p>
 </section>
-<section class="page"><div class="eyebrow">12 / VALIDITY AND NEXT STEPS</div><h1>Discussion, Limitations and Future Work</h1><p class="subtitle">Interpretation and directions for further evaluation</p>
+<section class="page"><div class="eyebrow">15 / DISCUSSION, LIMITATIONS AND FUTURE WORK</div><h1>Discussion, Limitations and Future Work</h1><p class="subtitle">Interpretation and directions for further evaluation</p>
 <table>
 <thead>
 <tr>
@@ -555,7 +746,7 @@
 <aside><p>The substantive result is a documented experimental pipeline with identifiable strengths and failure modes: accurate simulator point predictions, conservative ID upper quantiles, subgroup weaknesses under larger-graph shift, and a clear separation between prediction-based planning and execution-based validation.</p></aside>
 <p class="source">Evidence: <a href="../src/phase1/bootstrap.py">src/phase1/bootstrap.py</a>, <a href="../src/_extracted_phase1.py">src/_extracted_phase1.py</a>, <a href="../report/validation/checks.json">report/validation/checks.json</a></p>
 </section>
-<section class="page"><div class="eyebrow">13 / ARTIFACTS AND REPRODUCIBILITY</div><h1>Artifacts and Reproducibility</h1><p class="subtitle">Code, data and experimental outputs</p>
+<section class="page"><div class="eyebrow">16 / ARTIFACTS AND REPRODUCIBILITY</div><h1>Artifacts and Reproducibility</h1><p class="subtitle">Code, data and experimental outputs</p>
 <p>The project repository includes model checkpoints, experimental notebooks, prediction tables, figures and the dataset. The following artifacts support inspection of the experiments and reproduction of the reported summaries.</p>
 <table>
 <thead>
@@ -571,7 +762,7 @@
 </tr>
 <tr>
 <td>Course report</td>
-<td>PHASE2_REPORT.md / PHASE2_REPORT.pdf</td>
+<td>REPORT.md / REPORT.pdf</td>
 </tr>
 <tr>
 <td>Readable browser version</td>
@@ -609,6 +800,6 @@
 </table>
 <p><strong>Data access and numerical verification.</strong> Tables and figures are already included. Dataset restoration only decompresses and verifies files. The audit recalculates summary arithmetic from saved outputs and checks agreement with stored tables; it does not run models or regenerate experimental results. Small floating-point/CSV rounding differences are allowed, far below the displayed precision.</p>
 <p><strong>Document generation.</strong> Install requirements-report.txt, then run <code>python scripts/build_report_figures.py</code> and <code>python scripts/build_research_report.py</code>. These commands use existing results only. The PDF, HTML and Markdown share one editorial source in <code>report/content.py</code>. Dataset restoration and the numerical audit use only the Python standard library.</p>
-<p><strong>Implementation notes.</strong> The training and Phase 2 scripts include the preprocessing import side effects described in Section 12. The adaptive-calibration output filenames use <code>sliding_window</code>, while the implemented method uses an expanding history. Report figures are stored in <code>report/figures/</code>; notebook outputs and additional diagnostics are available under <code>notebooks/</code> and <code>results/</code>.</p>
+<p><strong>Implementation notes.</strong> The training and Phase 2 scripts include the preprocessing import side effects described in the discussion section. The adaptive-calibration output filenames use <code>sliding_window</code>, while the implemented method uses an expanding history. Report figures are stored in <code>report/figures/</code>; notebook outputs and additional diagnostics are available under <code>notebooks/</code> and <code>results/</code>.</p>
 <aside><p>Project repository: https://github.com/arminmahmudinezhad-gif/dag-runtime-predictor</p></aside>
 </section></body></html>

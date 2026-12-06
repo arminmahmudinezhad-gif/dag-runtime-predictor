@@ -10,13 +10,17 @@ frozen-model node-cost estimates. Implements:
     representative system state (the train-fitted mean z_t, i.e., the
     "typical/expected" operating point), exactly the kind of a-priori cost
     HEFT-style schedulers require.
-  - Classic HEFT (Topcuoglu et al.): upward-rank task prioritization,
-    insertion-based earliest-finish-time processor selection.
+  - HEFT-like rank-based list scheduling: upward-rank task prioritization
+    and append-only earliest-finish-time processor selection. Tasks are not
+    inserted into earlier idle gaps, so this is not classic insertion HEFT.
   - A deadline-aware list scheduler: proportional sub-deadline assignment
     along the critical path (deadline partitioning), earliest-sub-deadline-first
-    task ordering, same EFT-minimizing processor selection.
-  - Real-time metrics: DMR, tardiness, slack, end-to-end response time,
+    task ordering, same append-only EFT-minimizing processor selection.
+  - Predicted planning metrics: DMR, tardiness, slack, end-to-end response time,
     makespan, per spec eq. (42)-(44).
+
+The same predicted node costs are used to plan schedules and calculate finish
+times; there is no independent execution-runtime replay in these metrics.
 
 Simplifying assumption (stated explicitly): each DAG job is scheduled in
 isolation on an otherwise-idle 4-core platform (no multi-job/multi-tenant

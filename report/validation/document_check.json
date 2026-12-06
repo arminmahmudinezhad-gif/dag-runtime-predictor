@@ -1,5 +1,5 @@
 {
-  "pdf_pages": 14,
+  "pdf_pages": 17,
   "text_bounds": "PASS",
   "local_markdown_links": "PASS",
   "manual_page_render_review": true,
@@ -8,7 +8,23 @@
     "Armin Mahmudi Nezhad",
     "Aryan Ansari"
   ],
+  "contributions_stated": true,
+  "feature_contract_documented": {
+    "node_fields": 9,
+    "edge_fields": 1,
+    "context_fields": 10,
+    "z_t_components": 7
+  },
   "personal_biography": false,
   "displayed_revision_date": false,
-  "original_experiment_files_unchanged": 130
+  "experiment_files_byte_identical_to_previous_version": 129,
+  "documentation_only_source_changes": 1,
+  "executable_AST_unchanged": true,
+  "pdf_bytes": 713203,
+  "lossless_encoding_check": {
+    "page_text_identical": true,
+    "drawing_commands_identical": true,
+    "image_data_identical": true
+  },
+  "report_filename": "REPORT.pdf"
 }

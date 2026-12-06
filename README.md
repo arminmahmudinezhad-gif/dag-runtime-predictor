@@ -7,10 +7,30 @@ This project predicts execution-time quantiles for selected nodes in directed ac
 
 All execution-time targets come from a **synthetic simulator**. The project is a documented experimental study; its results are not measurements from physical hardware.
 
+## Project contributions
+
+**Armin Mahmudi Nezhad** constructed the complete synthetic dataset pipeline around the external [DAGGEN task-graph generator](https://github.com/frs69wq/daggen). His work included investigating and calculating plausible workload parameters, defining graph/task attributes and execution contexts, and constructing the simulator-based runtime records. Designing varied, internally consistent synthetic workloads was a substantial part of the project. Realistic workload behavior was a design objective; no validated distribution match to a measured real-world dataset is claimed.
+
+Armin designed the complete project-specific predictor architecture, selected which features enter the GNN and which enter after graph encoding, implemented the bidirectional edge-aware attention mechanism, and implemented late context fusion and the ordered quantile head. The head predicts a Q50 base and cumulative positive increments for Q90/Q95/Q99, so a separate quantile-crossing penalty is unnecessary. **Pinball loss remains the quantile-training objective.**
+
+**Aryan Ansari** implemented the calibration code.
+
+## Workflow and notation
+
+- **Dataset construction:** generate task graphs with DAGGEN, define synthetic workload/hardware/context parameters, produce runtime records and assign graph-level splits.
+- **Phase 1:** engineer inputs, implement/train the GNN predictor, select the validation checkpoint and evaluate test-ID; save weights, configuration, preprocessing and the feature contract.
+- **Phase 2:** reuse the main predictor for HI/LO calibration, ID/OOD diagnostics, input probes, adaptive correction and predicted scheduling feasibility. Baseline comparisons use separate reduced-budget training runs.
+
+**ID** means *in-distribution*: unseen graphs in the training-size regime. **OOD** means *out-of-distribution*: here, larger graphs (515-997 nodes). **i.i.d.** means *independent and identically distributed*, a statistical assumption that is distinct from ID; records within a DAG are dependent. `graph_id` and `sample_id` are identifiers.
+
+**z_t** is the seven-component dynamic-state vector: `cpu_utilization`, `ready_queue_length`, `active_core_count`, `memory_active_tasks`, `bus_utilization`, `thermal_pressure`, and `release_jitter_us`. It is concatenated after graph encoding with the target-node embedding and hardware/DVFS inputs. Its subscript labels a record's execution context, not a measured chronological stream.
+
+The GNN receives **9 node features** (`compute_cycles`, `memory_bytes`, `input_size_bytes`, `in_degree`, `out_degree`, `operation_type`, `criticality`, `topo_level`, `reverse_topo_level`) and **1 edge feature** (`data_bytes`). Late fusion receives **10 context fields**: `core_type`, `frequency_ghz`, `voltage_v`, and the seven z_t components. The report lists their meanings, preprocessing and routing; the exact ordering is in the [feature contract](models/phase1/preprocessing/feature_contract.json).
+
 ## Start with the report
 
-- **[English course report (PDF)](PHASE2_REPORT.pdf)** - experimental design, figures, results and interpretation.
-- [Report in Markdown](PHASE2_REPORT.md) - the same content, readable on GitHub.
+- **[English course report (PDF)](REPORT.pdf)** - experimental design, figures, results and interpretation.
+- [Report in Markdown](REPORT.md) - the same content, readable on GitHub.
 - [Browser version](report/research_report.html) - open locally for a readable HTML layout.
 - [Numerical audit](report/validation/checks.json) - consistency checks on saved outputs.
 
@@ -26,7 +46,7 @@ All execution-time targets come from a **synthetic simulator**. The project is a
 | Adaptive correction | Past-only expanding history, in graph-ID order | Retrospective coverage-budget tradeoff |
 | Scheduling costs | Two list policies, four processors, one DAG at a time | **Predicted** deadline misses and tardiness |
 
-## Main saved results
+## Main results
 
 Each test split contains **50 DAGs and 2,100 records**. Lower error is better; coverage must be interpreted relative to its nominal target.
 
@@ -92,7 +112,7 @@ A fresh experimental run requires `requirements.txt` and may overwrite model/res
 ## Repository map
 
 ```text
-PHASE2_REPORT.pdf / .md       English course report
+REPORT.pdf / .md       English course report
 README.md                    Reviewer entry point
 report/                      Shared report source, HTML, figures and audit outputs
 data/archives/               Exact dataset archive and SHA-256 manifest

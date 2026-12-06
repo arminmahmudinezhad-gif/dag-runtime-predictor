@@ -9,7 +9,11 @@
   },
   "src": {
     "files_checked": 16,
-    "unchanged": true
+    "unchanged": false,
+    "byte_identical_files": 15,
+    "module_docstring_only_changes": 1,
+    "executable_code_unchanged": true,
+    "details": "documentation_changes.json"
   },
   "notebooks": {
     "files_checked": 3,
