@@ -27,6 +27,6 @@ SOURCE_MANIFEST = SOURCE_ROOT / 'metadata/source_all_graphs_manifest.csv'
 DEST_ROOT = PROJECT_ROOT / 'data/dag_runtime_dataset_25k_regenerated'
 ```
 
-The distinct destination protects the recorded dataset. The manifest's `file_path` entries resolve under `SOURCE_ROOT`. Its historical `source_pool_path` values are provenance metadata, not additional inputs consumed by this notebook. Runtime regeneration has not been rerun in this revision; restoring the archived dataset is the verified path for accessing the original data.
+The distinct destination protects the recorded dataset. The manifest's `file_path` entries resolve under `SOURCE_ROOT`. Its historical `source_pool_path` values are provenance metadata, not additional inputs consumed by this notebook. Restore the archive to access the dataset used by the experiments.
 
 The original DAG-generation program is not included. The source graphs, their generation metadata and recorded hashes are included; all 600 graph hashes matched the manifest during inspection.

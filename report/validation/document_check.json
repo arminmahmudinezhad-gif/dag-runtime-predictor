@@ -2,5 +2,13 @@
   "pdf_pages": 14,
   "text_bounds": "PASS",
   "local_markdown_links": "PASS",
-  "manual_page_render_review": true
+  "manual_page_render_review": true,
+  "layout": "Academic course report",
+  "project_team": [
+    "Armin Mahmudi Nezhad",
+    "Aryan Ansari"
+  ],
+  "personal_biography": false,
+  "displayed_revision_date": false,
+  "original_experiment_files_unchanged": 130
 }

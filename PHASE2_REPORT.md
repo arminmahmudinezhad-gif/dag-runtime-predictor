@@ -1,12 +1,8 @@
-# Probabilistic runtime prediction for DAGs
+# Probabilistic Runtime Prediction for DAGs
 
-Graph neural networks, empirical calibration and scheduling-cost analysis
+Graph neural networks, quantile calibration and scheduling analysis
 
-**Armin Mahmudi Nezhad**  
-Final-year B.Sc. student in Computer Engineering, Sharif University of Technology  
-Real-Time Systems course project | Revised presentation: 6 December 2026
-
-**Research question.** Can a graph neural network predict several quantiles of a task node's execution time from its DAG structure and hardware context, and how do those predictions behave when graph size or operating conditions change?
+**Problem statement.** Can a graph neural network predict several quantiles of a task node's execution time from its DAG structure and hardware context, and how do those predictions behave when graph size or operating conditions change?
 
 The study uses a synthetic execution-time simulator, graph-disjoint data splits and a bidirectional, edge-aware GNN. It evaluates point accuracy, quantile coverage, criticality-specific calibration, larger-graph generalization and the effect of assumed runtime costs on schedule feasibility calculations. Each result is linked to saved numerical artifacts.
 
@@ -18,16 +14,17 @@ The study uses a synthetic execution-time simulator, graph-disjoint data splits 
 | Calibrated coverage, pooled HI + LO | 99.29% | 96.52% |
 | Evaluation sample | 50 DAGs / 2,100 records | 50 DAGs / 2,100 records |
 
-**What the evidence supports.** The stored predictions have low average percentage error on this simulator and degrade on larger graphs. Upper quantiles over-cover on ID data. A fixed calibration correction improves OOD coverage for high-criticality records, but the resulting 97.90% remains below the 99% target. The pooled coverage above combines groups with different targets and has no single nominal target.
+**Summary of results.** The stored predictions have low average percentage error on this simulator and degrade on larger graphs. Upper quantiles over-cover on ID data. A fixed calibration correction improves OOD coverage for high-criticality records, but the resulting 97.90% remains below the 99% target. The pooled coverage above combines groups with different targets and has no single nominal target.
 
-**What remains unresolved.** Unequal baseline training budgets prevent a clean attribution of gains to architecture or loss. Record dependence within DAGs limits a simple conformal guarantee argument. Scheduling outcomes use predicted costs, with no independent execution replay.
+**Scope and limitations.** Unequal baseline training budgets prevent a clean attribution of gains to architecture or loss. Record dependence within DAGs limits a simple conformal guarantee argument. Scheduling outcomes use predicted costs, with no independent execution replay.
 
-> This revision reorganizes existing evidence. No training, model inference, data generation, calibration fitting or scheduling experiment was rerun. Figures were redrawn and summaries checked from saved outputs. All runtime targets are synthetic; none are physical-hardware measurements.
+**Course:** Real-Time Systems, Sharif University of Technology.  
+**Project team:** Armin Mahmudi Nezhad; Aryan Ansari.
 
 
 <!-- page -->
 
-## Data and evaluation units
+## Dataset and Experimental Design
 
 A graph-level split with repeated node-context observations
 
@@ -54,7 +51,7 @@ Graph identifiers are disjoint between splits. All 42 records from a graph remai
 
 <!-- page -->
 
-## Model, objective and checkpoint selection
+## Model Architecture and Training
 
 Architecture and training settings from the saved configuration
 
@@ -80,7 +77,7 @@ Training and validation losses generally decrease and then stabilize. Their late
 
 <!-- page -->
 
-## Prediction accuracy on held-out graphs
+## Prediction Accuracy
 
 Same saved predictor, two graph-size regimes
 
@@ -107,7 +104,7 @@ These results describe recovery of this simulator's runtime function for the sel
 
 <!-- page -->
 
-## Coverage reveals conservative upper quantiles
+## Quantile Coverage
 
 High coverage alone is not accurate quantile estimation
 
@@ -133,7 +130,7 @@ Quantile values are ordered on every saved ID and OOD record. The original violi
 
 <!-- page -->
 
-## Criticality-specific empirical upper bounds
+## Criticality-Specific Calibration
 
 A fixed positive correction improves HI coverage under shift
 
@@ -159,7 +156,7 @@ For HI records, coverage changes from 99.43% to 100.00% on ID and from 95.62% to
 
 <!-- page -->
 
-## Where the predictor is less reliable
+## Subgroup Analysis
 
 Graph size, hardware condition and selected node role
 
@@ -186,7 +183,7 @@ The stored critical-path analysis uses a longest-hop topological proxy, not a co
 
 <!-- page -->
 
-## What the comparison can establish
+## Baseline Comparison
 
 An exploratory comparison of runs with different budgets
 
@@ -205,14 +202,14 @@ The main quantile model has the lowest recorded MAE, while the message-passing m
 
 The z_t-aware GNN mean has 45.72 ms MAE versus 47.89 ms without z_t. There are no repeated runs to establish whether this difference persists across initialization and training variation; statistical significance has not been assessed. Increasing loss across load bins is also insufficient by itself to prove that a trained model uses the load features.
 
-> A stronger ablation would match training data, optimization budget and model selection; compare quantile and mean objectives on the same backbone; and repeat runs with multiple seeds. Those experiments have not been performed for this revision.
+> A stronger ablation would match training data, optimization budget and model selection; compare quantile and mean objectives on the same backbone; and repeat runs with multiple seeds. Matched-budget, repeated-seed experiments are outside the scope of this project.
 
 **Evidence:** [results/phase2/baselines/model_comparison.csv](results/phase2/baselines/model_comparison.csv), [scripts/run_phase2_baselines.py](scripts/run_phase2_baselines.py), [src/phase2/baselines.py](src/phase2/baselines.py)
 
 
 <!-- page -->
 
-## Separate target-backed tests from input probes
+## Stress Tests and Input Sensitivity
 
 Counterfactual inputs do not supply counterfactual ground truth
 
@@ -236,7 +233,7 @@ The overload probe sets memory_active_tasks=10, bus_utilization=1.4, thermal_pre
 
 <!-- page -->
 
-## Past-only, expanding-history recalibration
+## Adaptive Calibration
 
 A retrospective sequence ordered by graph identifier
 
@@ -262,7 +259,7 @@ Interpretation should account for access to revealed labels, the zero-correction
 
 <!-- page -->
 
-## Estimated feasibility under alternative costs
+## Scheduling Analysis
 
 No independent runtime replay is present in this experiment
 
@@ -290,11 +287,11 @@ Similar predicted outcomes do not establish that core count is the limiting caus
 
 <!-- page -->
 
-## Supplementary evidence and its limits
+## Additional Diagnostics
 
 Saved measurements that help explain the experiment
 
-**Inference timing.** The stored CPU timing CSV records one graph-level forward evaluation per graph. Times depend on graph structure and the original execution environment. They were not remeasured for this report, and are not a worst-case execution-time benchmark.
+**Inference timing.** The stored CPU timing CSV records one graph-level forward evaluation per graph. Times depend on graph structure and the original execution environment. They are descriptive forward-pass timings rather than a worst-case execution-time benchmark.
 
 | Split | Mean (ms) | Median (ms) | Maximum observed (ms) |
 | --- | --- | --- | --- |
@@ -307,16 +304,16 @@ Saved measurements that help explain the experiment
 
 **Embedding diagnostics.** On OOD records, embedding norm has a correlation of -0.267 with absolute Q50 error; distance from the graph-mean embedding has a correlation of +0.186. These are observational associations. Embedding magnitude is not itself a validated confidence score, and the correlations do not establish causation or independent evidence of uncertainty quality.
 
-**Energy.** No energy measurements or energy-optimized schedules are reported. Runtime and DVFS observations alone do not quantify an energy saving. The earlier qualitative energy interpretation is omitted because it is not supported by a calibrated power/energy experiment.
+**Energy.** No energy measurements or energy-optimized schedules are reported. Runtime and DVFS observations alone do not quantify an energy saving.
 
 **Evidence:** [results/phase2/ood/inference_time_vs_graph_size.csv](results/phase2/ood/inference_time_vs_graph_size.csv), [results/phase2/calibration/calibration_sensitivity_sweep.csv](results/phase2/calibration/calibration_sensitivity_sweep.csv), [results/phase2/ood/mixed_criticality_mode_switch.csv](results/phase2/ood/mixed_criticality_mode_switch.csv), [results/phase2/ood/embedding_error_correlation_test_ood.csv](results/phase2/ood/embedding_error_correlation_test_ood.csv)
 
 
 <!-- page -->
 
-## What this study establishes
+## Discussion, Limitations and Future Work
 
-Keep the claims proportional to the experimental design
+Interpretation and directions for further evaluation
 
 | Evidence | Supported reading | Remaining limitation |
 | --- | --- | --- |
@@ -327,7 +324,7 @@ Keep the claims proportional to the experimental design
 | Input overrides | Response of predictions to feature changes | No new targets or accuracy estimate |
 | Estimated schedules | Feasibility under assumed node costs | No independent execution replay |
 
-**Model and preprocessing provenance.** Phase 1 fits preprocessing on training data and selects model weights by validation loss. In the retained Phase 2 execution path, importing the extracted Phase 1 module also refits training statistics and writes preprocessing/configuration artifacts. This contradicts a strict load-only description. With identical training data the statistics may match, but the path should be refactored and verified before a new experiment is called a fully frozen reproduction. This presentation revision does not execute or silently repair that historical path.
+**Model and preprocessing provenance.** Phase 1 fits preprocessing on training data and selects model weights by validation loss. In the retained Phase 2 execution path, importing the extracted Phase 1 module also refits training statistics and writes preprocessing/configuration artifacts. This contradicts a strict load-only description. With identical training data the statistics may match, but the path should be refactored and verified before a new experiment is called a fully frozen reproduction. A pure load-only inference path remains an implementation improvement.
 
 **Statistical scope.** There is one recorded seed, 50 evaluation DAGs per split and repeated contexts within graphs. No confidence intervals for aggregate metrics or repeated-run significance claims are made. The Q95 choice used prior ID-test information. These constraints do not invalidate the recorded descriptive metrics, but limit confirmatory claims and theoretical guarantees.
 
@@ -340,16 +337,16 @@ Keep the claims proportional to the experimental design
 
 <!-- page -->
 
-## How to inspect the submitted evidence
+## Artifacts and Reproducibility
 
-A self-contained package of existing data, code and results
+Code, data and experimental outputs
 
-**Start here.** Read this report, then inspect the saved predictions and numerical tables linked below. The package includes model checkpoints, the original experimental notebooks, the original result files, redrawn report figures and a compressed copy of the exact dataset. No external graph dataset is needed to restore these recorded inputs.
+The project repository includes model checkpoints, experimental notebooks, prediction tables, figures and the dataset. The following artifacts support inspection of the experiments and reproduction of the reported summaries.
 
 | Artifact | Location / purpose |
 | --- | --- |
-| Updated overview | README.md |
-| Current report | PHASE2_REPORT.md / PHASE2_REPORT.pdf |
+| Project overview | README.md |
+| Course report | PHASE2_REPORT.md / PHASE2_REPORT.pdf |
 | Readable browser version | report/research_report.html |
 | Report figures | report/figures/ (PNG and vector PDF) |
 | Dataset restoration | python scripts/prepare_data.py |
@@ -357,16 +354,13 @@ A self-contained package of existing data, code and results
 | Original predictions and tables | results/phase1/ and results/phase2/ |
 | Weights and preprocessing | models/phase1/ and models/phase2/ |
 | Source data / code checksums | report/validation/source_hashes.json |
-| Superseded reports | docs/archive/; retained for provenance |
+| Archived documents | docs/archive/ |
 
-**Review without computation.** Tables and figures are already included. Dataset restoration only decompresses and verifies files. The audit recalculates summary arithmetic from saved outputs and checks agreement with stored tables; it does not run models or regenerate experimental results. Small floating-point/CSV rounding differences are allowed, far below the displayed precision.
+**Data access and numerical verification.** Tables and figures are already included. Dataset restoration only decompresses and verifies files. The audit recalculates summary arithmetic from saved outputs and checks agreement with stored tables; it does not run models or regenerate experimental results. Small floating-point/CSV rounding differences are allowed, far below the displayed precision.
 
-**Rebuild the presentation.** Install requirements-report.txt, then run `python scripts/build_report_figures.py` and `python scripts/build_research_report.py`. These commands use existing results only. The PDF, HTML and Markdown share one editorial source in `report/content.py`. Dataset restoration and the numerical audit use only the Python standard library.
+**Document generation.** Install requirements-report.txt, then run `python scripts/build_report_figures.py` and `python scripts/build_research_report.py`. These commands use existing results only. The PDF, HTML and Markdown share one editorial source in `report/content.py`. Dataset restoration and the numerical audit use only the Python standard library.
 
-**Historical code.** The training and Phase 2 scripts are preserved as the experimental record, including the preprocessing import side effects documented on the preceding page. Original notebook outputs and old plot files retain their historical labels. The revised report and report/figures/ are the current interpretation; archived reports should not be treated as the current summary.
+**Implementation notes.** The training and Phase 2 scripts include the preprocessing import side effects described in Section 12. The adaptive-calibration output filenames use `sliding_window`, while the implemented method uses an expanding history. Report figures are stored in `report/figures/`; notebook outputs and additional diagnostics are available under `notebooks/` and `results/`.
 
-**Revision record.** Baseline and timing numbers were synchronized with their CSVs; graph-size bins were reordered; scheduling outcomes were labeled as predicted; adaptive calibration was renamed to expanding history; and unsupported safety, energy and causal claims were removed. The saved predictions, learned parameters and original numerical results were not changed.
-
-> Project repository: https://github.com/arminmahmudinezhad-gif/dag-runtime-predictor  
-> The accompanying package contains the reviewed artifacts, including the dataset archive and evidence checksums. Consult its revision date when comparing it with other repository versions.
+> Project repository: https://github.com/arminmahmudinezhad-gif/dag-runtime-predictor
 
